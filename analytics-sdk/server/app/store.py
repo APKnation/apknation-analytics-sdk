@@ -48,8 +48,13 @@ def save(con: sqlite3.Connection, tenant: int, products: list[Product], orders: 
     """Idempotent: the same records again replace the earlier ones."""
     if products or orders:
         billing.start(con, tenant)
+    # Data sent again no longer belongs to an earlier upload, so undoing that upload keeps it.
+    con.executemany("DELETE FROM upload_orders WHERE tenant_id = ? AND order_id = ?", [(tenant, o.id) for o in orders])
+    con.executemany("DELETE FROM upload_products WHERE tenant_id = ? AND product_id = ?", [(tenant, p.id) for p in products])
     con.executemany(
-        "INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?)",
+        # A sale sent without price or cost must not erase what the catalogue already knows.
+        "INSERT INTO products VALUES (?, ?, ?, ?, ?) ON CONFLICT (tenant_id, id) DO UPDATE SET "
+        "name = excluded.name, price = coalesce(excluded.price, price), cost = coalesce(excluded.cost, cost)",
         [(tenant, p.id, p.name, cents(p.price), cents(p.cost)) for p in products],
     )
     # A cost that arrives after its sales fills the gaps; known costs are never rewritten.

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from openpyxl import load_workbook
 from pydantic import ValidationError
 
-from . import store
+from . import store, uploads
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_UNPACKED = 60 * 1024 * 1024
@@ -281,6 +281,7 @@ def run(con: sqlite3.Connection, tenant: int, kind: str, filename: str, data: by
     if errors:
         raise ImportFailed(errors)
     store.save(con, tenant, list(products.values()), list(orders.values()))
+    uploads.record(con, tenant, kind, filename, len(rows), list(orders), [k for k in products if k not in ids])
     days = [o.date.astimezone(zone).date() for o in orders.values()]
     return {"rows": len(rows), "products": len(products), "orders": len(orders),
             "from": str(min(days)) if days else None, "to": str(max(days)) if days else None}

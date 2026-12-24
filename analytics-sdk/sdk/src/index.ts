@@ -42,6 +42,8 @@ export interface AnalyticsConfig {
   /** Keeps unsent sales across restarts. One file per running process. */
   queueFile?: string;
   intervalMinutes?: number;
+  /** Unsent sales kept while the server cannot be reached; the oldest are dropped beyond this. Default 10,000. */
+  maxQueue?: number;
   /** Remembers the last successful sync across restarts. */
   stateFile?: string;
   logger?: (message: string) => void;
@@ -51,9 +53,19 @@ export interface SyncResult {
   orders: number;
 }
 
+export type ReportName = 'summary' | 'advanced' | 'visitors' | 'insights' | 'forecast';
+export interface Period {
+  /** YYYY-MM-DD. The server defaults to the last 30 days. */
+  from?: string;
+  to?: string;
+  /** IANA time zone, e.g. "Africa/Nairobi". */
+  tz?: string;
+}
+
 type Row = Record<string, unknown>;
 
 const BATCH = 500;
+const SALES_PER_REQUEST = 100;
 const MAX_PAGES = 10_000;
 /** Re-read a few minutes before the last sync so late writes are not missed. The server upserts by id. */
 const OVERLAP_MS = 5 * 60_000;
@@ -117,6 +129,11 @@ export class Analytics {
       if (!sale.id || !sale.items?.length || Number.isNaN(date.getTime())) throw new Error('id, items and a valid date are required');
       const queue = await this.loadQueue();
       queue.push({ ...sale, id: String(sale.id), date: date.toISOString() });
+      const excess = queue.length - (this.config.maxQueue ?? 10_000);
+      if (excess > 0) {
+        queue.splice(0, excess);
+        this.log(`queue is full: ${excess} oldest sale(s) dropped`);
+      }
       await this.saveQueue(queue);
       void this.flush();
     } catch (e) {
@@ -133,19 +150,47 @@ export class Analytics {
 
   private async drain(): Promise<void> {
     const queue = await this.loadQueue();
+    let oneByOne = 0; // sales to send singly after a batch was refused
     while (queue.length) {
-      const sale = queue[0];
-      const products = sale.items.filter((i) => i.name).map((i) => ({ id: i.productId, name: i.name, price: i.price, cost: i.cost }));
-      try {
-        await this.send({ products, orders: [{ ...sale, items: sale.items.map(({ name, ...item }) => item) }] });
-      } catch (e) {
-        // Data the server can never accept is dropped so it does not block the sales behind it.
-        if (!(e as Error).message.endsWith('HTTP 422')) throw e;
-        this.log(`sale ${sale.id} was rejected as invalid and dropped`);
+      const sales = queue.slice(0, oneByOne ? 1 : SALES_PER_REQUEST);
+      const named = new Map<string, Row>();
+      for (const sale of sales) {
+        for (const i of sale.items) if (i.name) named.set(i.productId, { id: i.productId, name: i.name, price: i.price, cost: i.cost });
       }
-      queue.shift();
+      // The server takes at most 500 products at once.
+      if (named.size > BATCH && sales.length > 1) {
+        oneByOne = sales.length;
+        continue;
+      }
+      try {
+        await this.send({
+          products: [...named.values()].slice(0, BATCH),
+          orders: sales.map((sale) => ({ ...sale, items: sale.items.map(({ name, ...item }) => item) })),
+        });
+      } catch (e) {
+        if (!(e as Error).message.endsWith('HTTP 422')) throw e;
+        if (sales.length > 1) {
+          oneByOne = sales.length; // find the bad one without losing the good ones
+          continue;
+        }
+        // Data the server can never accept is dropped so it does not block the sales behind it.
+        this.log(`sale ${sales[0].id} was rejected as invalid and dropped`);
+      }
+      // By identity: the queue may have changed while the request was in flight.
+      for (const sale of sales) {
+        const at = queue.indexOf(sale);
+        if (at >= 0) queue.splice(at, 1);
+      }
+      if (oneByOne) oneByOne--;
       await this.saveQueue(queue);
     }
+  }
+
+  /** Reads a report, to show the figures inside your own application. */
+  report<T = Record<string, unknown>>(name: ReportName, period: Period = {}): Promise<T> {
+    const url = new URL(`/v1/reports/${name}`, this.config.endpoint);
+    for (const [key, value] of Object.entries(period)) if (value) url.searchParams.set(key, value);
+    return this.request(url, { headers: { Authorization: `Bearer ${this.config.apiKey}` } }) as Promise<T>;
   }
 
   private loadQueue(): Promise<Sale[]> {
@@ -274,9 +319,12 @@ export class Analytics {
   private async request(url: URL, init: RequestInit): Promise<unknown> {
     for (let attempt = 1; ; attempt++) {
       let failure: string;
+      let wait = 2 ** (attempt - 1) * 1000 + Math.random() * 500; // jitter: clients do not retry in step
       try {
         const res = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
         if (res.ok) return await res.json();
+        const retryAfter = Number(res.headers.get('retry-after'));
+        if (retryAfter > 0) wait = Math.min(retryAfter, 30) * 1000;
         failure = res.status === 402 ? 'payment required, sign in to your account (HTTP 402)' : `HTTP ${res.status}`;
         // A bad key or bad data will not fix itself.
         if (res.status < 500 && res.status !== 429) attempt = 3;
@@ -285,7 +333,7 @@ export class Analytics {
       }
       // The path only: query strings can carry secrets.
       if (attempt >= 3) throw new Error(`${url.origin}${url.pathname} failed: ${failure}`);
-      await new Promise((r) => setTimeout(r, attempt * 1000));
+      await new Promise((r) => setTimeout(r, wait));
     }
   }
 

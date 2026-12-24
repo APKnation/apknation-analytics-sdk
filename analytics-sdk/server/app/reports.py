@@ -19,8 +19,8 @@ def _money(cents) -> float | None:
     return None if pd.isna(cents) else round(float(cents) / 100, 2)
 
 
-def summary(con: sqlite3.Connection, tenant: int, start: date, end: date, tz_name: str, top: int = 10) -> dict:
-    """Sales between start and end (inclusive) in the client's time zone."""
+def load_lines(con: sqlite3.Connection, tenant: int, start: date, end: date, tz_name: str) -> pd.DataFrame:
+    """Counted sale lines between start and end (inclusive), with revenue and profit in cents."""
     tz = ZoneInfo(tz_name)
     marks = ",".join("?" * len(EXCLUDED_STATUSES))
     lines = pd.read_sql_query(
@@ -31,14 +31,20 @@ def summary(con: sqlite3.Connection, tenant: int, start: date, end: date, tz_nam
         con,
         params=(tenant, _utc(start, tz), _utc(end + timedelta(days=1), tz), *EXCLUDED_STATUSES),
     )
-    products = pd.read_sql_query("SELECT id, name FROM products WHERE tenant_id = ?", con, params=(tenant,))
-    names = dict(zip(products.id, products["name"]))
-
     lines["cost"] = pd.to_numeric(lines["cost"])
     lines["revenue"] = lines.quantity * lines.price - lines.discount
     # Profit is only known for lines that have a cost; it is never guessed.
     lines["profit"] = lines.revenue - lines.quantity * lines.cost
     lines["costed_revenue"] = lines.revenue.where(lines.cost.notna(), 0)
+    return lines
+
+
+def summary(con: sqlite3.Connection, tenant: int, start: date, end: date, tz_name: str, top: int = 10) -> dict:
+    """Sales between start and end (inclusive) in the client's time zone."""
+    tz = ZoneInfo(tz_name)
+    lines = load_lines(con, tenant, start, end, tz_name)
+    products = pd.read_sql_query("SELECT id, name FROM products WHERE tenant_id = ?", con, params=(tenant,))
+    names = dict(zip(products.id, products["name"]))
 
     per_product = lines.groupby("product_id").agg(
         quantity=("quantity", "sum"),

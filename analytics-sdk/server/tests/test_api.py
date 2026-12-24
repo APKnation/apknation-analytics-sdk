@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
 os.environ["ANALYTICS_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
-from app import auth, billing, db, insights  # noqa: E402
+from app import auth, billing, db, insights, mail  # noqa: E402
 from app.main import app  # noqa: E402
 
 DAY = "2026-12-24T22:30:00Z"  # 25 December in Nairobi
@@ -219,6 +219,69 @@ class ApiTest(unittest.TestCase):
         with db.connect() as con:
             billing.mark_paid(con, "BILL@x.com", 1)
         self.assertEqual((read()["status"], read()["daysLeft"]), ("paid", 30))
+
+    def test_undo_an_upload_keeps_other_data_and_needs_a_sign_in(self):
+        key = db.create_tenant("Undo")
+        auth.create_user("undo@x.com", "correct-horse-1", key)
+        headers = {"Authorization": f"Bearer {key}"}
+        browser = TestClient(app)
+        browser.post("/v1/auth/login", json={"email": "undo@x.com", "password": "correct-horse-1"}).raise_for_status()
+        browser.post("/v1/ingest", json={"products": [{"id": "K", "name": "Keep"}]}, headers=headers).raise_for_status()
+        mapping = {"date": "d", "product": "n", "quantity": "q", "price": "p", "order": "r"}
+        browser.post("/v1/import", files={"file": ("bad.csv", b"d,n,q,p,r\n01/12/2026,Wrong,1,5,1\n01/12/2026,Keep,1,5,2\n")},
+                     data={"kind": "sales", "mapping": json.dumps(mapping)}).raise_for_status()
+        upload = browser.get("/v1/imports").json()[0]["id"]
+        self.assertEqual(self.client.post(f"/v1/imports/{upload}/undo", headers=headers).status_code, 403)
+        self.assertEqual(browser.post(f"/v1/imports/{upload}/undo", json={}).status_code, 204)
+        with db.connect() as con:
+            tenant = con.execute("SELECT tenant_id FROM users WHERE email = 'undo@x.com'").fetchone()[0]
+            count = lambda table: con.execute(f"SELECT count(*) FROM {table} WHERE tenant_id = ?", (tenant,)).fetchone()[0]
+            self.assertEqual((count("orders"), count("products")), (0, 1))
+        self.assertEqual(browser.post("/v1/data/delete", json={"confirm": True}).status_code, 204)
+
+    def test_email_confirmation_and_password_reset(self):
+        sent = []
+        env = {"BREVO_API_KEY": "k", "MAIL_FROM": "a@b.com"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(mail, "send", lambda to, kind, token, lang: sent.append((kind, token))):
+            auth._signups.clear()
+            browser = TestClient(app)
+            body = {"business": "Mail", "email": "mail@x.com", "password": "correct-horse-1"}
+            self.assertEqual(browser.post("/v1/auth/register", json=body).json(), {"verify": True})
+            self.assertEqual(browser.post("/v1/auth/login", json=body).status_code, 403)
+            token = sent[-1][1]
+            self.assertEqual(browser.post("/v1/auth/verify", json={"token": token}).status_code, 204)
+            self.assertEqual(browser.post("/v1/auth/verify", json={"token": token}).status_code, 400)
+            self.assertEqual(browser.post("/v1/auth/login", json=body).status_code, 200)
+            self.assertEqual(browser.post("/v1/auth/forgot", json={"email": "nobody@x.com"}).status_code, 202)
+            count = len(sent)
+            self.assertEqual(browser.post("/v1/auth/forgot", json={"email": "mail@x.com"}).status_code, 202)
+            self.assertEqual((len(sent), sent[-1][0]), (count + 1, "reset"))
+            new = {"token": sent[-1][1], "password": "another-horse-2"}
+            self.assertEqual(browser.post("/v1/auth/reset", json=new).status_code, 204)
+            self.assertEqual(browser.get("/v1/auth/me").status_code, 401)
+            self.assertEqual(browser.post("/v1/auth/login", json={**body, "password": "another-horse-2"}).status_code, 200)
+
+    def test_advanced_report(self):
+        key = db.create_tenant("Deep")
+        headers = {"Authorization": f"Bearer {key}"}
+        item = lambda p, price: {"productId": p, "quantity": 1, "price": price}
+        orders = [
+            {"id": "old", "date": "2026-02-20T09:00:00Z", "items": [item("tea", 40)]},
+            {"id": "1", "date": "2026-03-02T09:00:00Z", "items": [item("tea", 80), item("sugar", 15)]},
+            {"id": "2", "date": "2026-03-03T09:00:00Z", "items": [item("tea", 0), item("sugar", 0), item("salt", 5)]},
+        ]
+        products = [{"id": "tea", "name": "Tea", "cost": 10}]
+        self.client.post("/v1/ingest", json={"products": products, "orders": orders}, headers=headers)
+        self.client.post("/v1/ingest", json={"products": [{"id": "tea", "name": "Tea"}]}, headers=headers)
+        with db.connect() as con:
+            self.assertIn((1000,), con.execute("SELECT cost FROM products WHERE id = 'tea' AND name = 'Tea'").fetchall())
+        r = self.client.get("/v1/reports/advanced?from=2026-03-01&to=2026-03-14&tz=UTC", headers=headers).json()
+        self.assertEqual(r["comparison"]["revenue"], {"current": 100.0, "previous": 40.0, "change": 1.5})
+        self.assertEqual([r["abc"][k]["top"] for k in "ABC"], [["Tea"], ["sugar"], ["salt"]])
+        self.assertEqual(r["movers"]["rising"][0]["name"], "Tea")
+        self.assertEqual((r["pairs"][0]["orders"], r["pairs"][0]["confidence"]), (2, 1.0))
+        self.assertEqual(r["weekdays"][0]["revenue"], 95.0)
+        self.assertEqual(r["hours"][9]["orders"], 2)
 
 
 if __name__ == "__main__":

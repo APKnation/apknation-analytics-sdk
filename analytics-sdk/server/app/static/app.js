@@ -92,7 +92,7 @@ async function load() {
     render(report);
     $('ai-text').textContent = '';
     // Each extra section loads on its own, so one failure does not blank the report.
-    for (const [path, draw] of [['visitors', drawVisitors], ['insights', drawFindings], ['forecast', drawForecast]]) {
+    for (const [path, draw] of [['advanced', drawAdvanced], ['visitors', drawVisitors], ['insights', drawFindings], ['forecast', drawForecast]]) {
       api(`/v1/reports/${path}?${query}`).then(
         (data) => request === latest && draw(data),
         (err) => request === latest && ($('error').textContent = err.message),
@@ -153,6 +153,29 @@ function simple(target, headers, rows) {
   const wrap = el('div', undefined, 'table-wrap');
   wrap.append(node);
   target.replaceChildren(wrap);
+}
+
+const percent = (value) => (value === null ? '—' : `${value > 0 ? '+' : ''}${money.format(value * 100)}%`);
+
+function drawAdvanced({ previousPeriod, comparison, abc, movers, pairs, weekdays, hours }) {
+  $('compared').textContent = t('compared', previousPeriod.from, previousPeriod.to);
+  const rows = [['revenue', cash], ['profit', cash], ['orders', show], ['averageOrder', cash]];
+  simple($('comparison'), [t('measure'), t('now'), t('before'), t('change')], rows.map(([key, format]) =>
+    [t(`m_${key}`), format(comparison[key].current), format(comparison[key].previous), percent(comparison[key].change)]));
+  for (const key of ['rising', 'falling']) {
+    simple($(key), [t('product'), t('now'), t('change')], movers[key].map((p) => [p.name, cash(p.revenue), percent(p.change)]));
+  }
+  const classes = Object.entries(abc).filter(([, c]) => c.products);
+  simple($('abc'), [t('group'), t('count'), t('share'), t('product')], classes.map(([key, c]) =>
+    [key, show(c.products), `${money.format(c.share * 100)}%`, c.top.slice(0, 2).join(', ')]));
+  simple($('pairs'), [t('boughtWith'), t('m_orders'), t('chance')], pairs.map((p) =>
+    [`${p.first} + ${p.second}`, show(p.orders), `${Math.round(p.confidence * 100)}%`]));
+  // 2024-01-01 was a Monday, the server's day 0.
+  const dayName = (i) => new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 0, 1 + i));
+  const busiest = (list, label) => [...list].filter((r) => r.orders).sort((a, b) => b.revenue - a.revenue).slice(0, 5)
+    .map((r) => [label(r.key), show(r.orders), cash(r.revenue)]);
+  simple($('weekdays'), [t('day'), t('m_orders'), t('m_revenue')], busiest(weekdays, dayName));
+  simple($('hours'), [t('hour'), t('m_orders'), t('m_revenue')], busiest(hours ?? [], (h) => `${String(h).padStart(2, '0')}:00`));
 }
 
 function drawVisitors(v) {
@@ -228,6 +251,8 @@ function mode(signUp) {
   form.querySelector('[type=submit]').textContent = t(signUp ? 'signUp' : 'signIn');
   $('switch').textContent = t(signUp ? 'toSignIn' : 'toSignUp');
   $('login-error').textContent = '';
+  $('login-info').textContent = '';
+  $('forgot').hidden = signUp;
 }
 $('switch').addEventListener('click', () => mode(!signingUp));
 
@@ -240,7 +265,14 @@ $('login-form').addEventListener('submit', async (event) => {
   try {
     const body = { email: form.email.value, password: form.password.value };
     if (signingUp) body.business = form.business.value;
-    const { email } = await api(signingUp ? '/v1/auth/register' : '/v1/auth/login', body);
+    const data = await api(signingUp ? '/v1/auth/register' : '/v1/auth/login', { ...body, lang });
+    if (data.verify) {
+      form.reset();
+      mode(false);
+      $('login-info').textContent = t('checkEmail');
+      return;
+    }
+    const { email } = data;
     form.reset();
     mode(false);
     signedIn(email);
@@ -319,8 +351,48 @@ function view(name) {
   $('upload').hidden = name !== 'upload';
   $('connect').hidden = name !== 'connect';
   if (name === 'connect') snippets();
+  if (name === 'upload') loadHistory();
   document.querySelectorAll('[data-view]').forEach((b) => (b.dataset.view === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 }
+
+async function loadHistory() {
+  try {
+    const rows = await api('/v1/imports');
+    if (!rows.length) return $('history').replaceChildren(el('p', t('noData'), 'muted'));
+    const table = el('table');
+    const head = table.createTHead().insertRow();
+    ['file', 'kind', 'rowsCount', 'when', ''].forEach((key) => head.append(el('th', key && t(key))));
+    const body = table.createTBody();
+    rows.forEach((u) => {
+      const button = el('button', t('undo'));
+      button.type = 'button';
+      button.onclick = () => remove(`/v1/imports/${u.id}/undo`, {}, t('confirmUndo', u.filename));
+      const row = body.insertRow();
+      row.append(el('td', u.filename), el('td', t(u.kind === 'sales' ? 'sales' : 'productsCost')),
+        el('td', show(u.rows)), el('td', new Date(u.created).toLocaleString()), el('td'));
+      row.lastChild.append(button);
+    });
+    const wrap = el('div', undefined, 'table-wrap');
+    wrap.append(table);
+    $('history').replaceChildren(wrap);
+  } catch (err) {
+    $('history').replaceChildren(el('p', err.message, 'error'));
+  }
+}
+
+async function remove(path, body, question) {
+  if (!confirm(question)) return;
+  try {
+    await api(path, body);
+    clearResult();
+    await loadHistory();
+    load();
+  } catch (err) {
+    $('history').replaceChildren(el('p', err.message, 'error'));
+  }
+}
+
+$('delete-all').addEventListener('click', () => remove('/v1/data/delete', { confirm: true }, t('confirmDelete')));
 
 function clearResult() {
   $('import-errors').replaceChildren();
@@ -415,6 +487,7 @@ importForm.addEventListener('submit', async (event) => {
       ? t('doneSales', money.format(imported.orders), imported.from, imported.to)
       : t('doneProducts', money.format(imported.products));
     $('view-report').hidden = false;
+    loadHistory();
   } catch (err) {
     fail(err);
   } finally {
@@ -436,4 +509,46 @@ document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('clic
   if (b.dataset.view === 'reports') load();
 }));
 
-api('/v1/auth/me').then((u) => signedIn(u.email), () => signedOut());
+$('forgot').addEventListener('click', async () => {
+  const email = $('login-form').email;
+  if (!email.value || !email.checkValidity()) return email.reportValidity() && email.focus();
+  $('login-error').textContent = '';
+  try {
+    await api('/v1/auth/forgot', { email: email.value, lang });
+    $('login-info').textContent = t('resetSent');
+  } catch (err) {
+    $('login-error').textContent = err.status === 503 ? t('mailOff') : err.message;
+  }
+});
+
+// Links from emails carry their token after "#"; it is removed from the address bar at once.
+const [linkKind, linkToken] = location.hash.slice(1).split('=');
+if (linkToken) history.replaceState(null, '', location.pathname);
+
+$('reset-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    await api('/v1/auth/reset', { token: linkToken, password: event.target.password.value });
+    $('reset-form').hidden = true;
+    $('login-form').hidden = false;
+    $('login-info').textContent = t('resetDone');
+  } catch (err) {
+    $('reset-error').textContent = err.message;
+  }
+});
+
+async function start() {
+  if (linkKind === 'reset' && linkToken) {
+    signedOut();
+    $('login-form').hidden = true;
+    $('reset-form').hidden = false;
+    return;
+  }
+  let note = '';
+  if (linkKind === 'verify' && linkToken) {
+    note = await api('/v1/auth/verify', { token: linkToken }).then(() => t('verified'), (err) => err.message);
+  }
+  await api('/v1/auth/me').then((u) => signedIn(u.email), () => signedOut());
+  $('login-info').textContent = note;
+}
+start();

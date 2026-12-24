@@ -5,12 +5,12 @@ from urllib.parse import urlsplit
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Body, Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Body, Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, billing, db, imports, insights, reports
+from . import auth, billing, db, engine, imports, insights, mail, reports, uploads
 from . import store
 from .store import Order, Product
 
@@ -110,13 +110,15 @@ class Register(BaseModel):
     business: str = Field(min_length=2, max_length=100)
     email: str = Field(max_length=200)
     password: str = Field(max_length=200)
+    lang: Literal["en", "sw"] = "en"
 
 
 @app.post("/v1/auth/register", status_code=201)
 def register(body: Register, request: Request, response: Response) -> dict:
     ip = request.client.host if request.client else ""
-    auth.register(body.business, body.email, body.password, ip)
-    return login(Login(email=body.email, password=body.password), request, response)
+    if auth.register(body.business, body.email, body.password, ip, body.lang):
+        return {"verify": True}
+    return login(Login(email=body.email, password=body.password, lang=body.lang), request, response)
 
 
 @app.post("/v1/keys")
@@ -130,13 +132,53 @@ def new_key(tenant: int = Depends(editor), authorization: str = Header(default="
 class Login(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=200)
+    lang: Literal["en", "sw"] = "en"
 
 
 @app.post("/v1/auth/login")
 def login(body: Login, request: Request, response: Response) -> dict:
-    token = auth.login(body.email, body.password, request.client.host if request.client else "")
+    token = auth.login(body.email, body.password, request.client.host if request.client else "", body.lang)
     response.set_cookie(auth.COOKIE, token, httponly=True, samesite="strict", secure=request.url.scheme == "https")
     return {"email": body.email.strip().lower()}
+
+
+class Forgot(BaseModel):
+    email: str = Field(max_length=200)
+    lang: Literal["en", "sw"] = "en"
+
+
+class Link(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class Reset(Link):
+    password: str = Field(max_length=200)
+
+
+@app.post("/v1/auth/forgot", status_code=202)
+def forgot(body: Forgot, request: Request, tasks: BackgroundTasks) -> None:
+    """Answers the same whether or not the account exists."""
+    if not mail.enabled():
+        raise HTTPException(503, "Email is not configured on this server")
+    insights.limit(f"forgot|{request.client.host if request.client else ''}", 5, 3600)
+    tasks.add_task(_send_reset, body.email, body.lang)
+
+
+def _send_reset(email: str, lang: str) -> None:
+    try:
+        auth.send_link(email, "reset", lang)
+    except HTTPException:
+        pass  # over the hourly limit for this address
+
+
+@app.post("/v1/auth/verify", status_code=204)
+def verify_email(body: Link) -> None:
+    auth.verify(body.token)
+
+
+@app.post("/v1/auth/reset", status_code=204)
+def reset_password(body: Reset) -> None:
+    auth.reset(body.token, body.password)
 
 
 @app.post("/v1/auth/logout", status_code=204)
@@ -185,6 +227,12 @@ def report_summary(
         return reports.summary(con, tenant, *span, top)
 
 
+@app.get("/v1/reports/advanced")
+def report_advanced(tenant: int = Depends(paid_viewer), span: tuple = Depends(period)) -> dict:
+    with db.connect() as con:
+        return engine.advanced(con, tenant, *span)
+
+
 @app.get("/v1/reports/visitors")
 def report_visitors(tenant: int = Depends(paid_viewer), span: tuple = Depends(period)) -> dict:
     with db.connect() as con:
@@ -229,6 +277,34 @@ async def collect(request: Request) -> None:
         if len(body) > 4096:
             raise HTTPException(413, "Event too large")
     insights.collect(bytes(body), request.client.host if request.client else "", request.headers.get("user-agent", ""))
+
+
+def owner(tenant: int = Depends(editor), authorization: str = Header(default="")) -> int:
+    """Deleting data needs a dashboard sign-in: a leaked API key must not be enough."""
+    if authorization:
+        raise HTTPException(403, "Sign in on the dashboard to delete data")
+    return tenant
+
+
+@app.get("/v1/imports")
+def import_history(tenant: int = Depends(paid_viewer)) -> list[dict]:
+    with db.connect() as con:
+        return uploads.history(con, tenant)
+
+
+@app.post("/v1/imports/{upload_id}/undo", status_code=204)
+def undo_import(upload_id: int, tenant: int = Depends(owner)) -> None:
+    with db.connect() as con:
+        uploads.undo(con, tenant, upload_id)
+
+
+@app.post("/v1/data/delete", status_code=204)
+def delete_data(tenant: int = Depends(owner), confirm: bool = Body(embed=True)) -> None:
+    """Open to unpaid accounts too: it is the owner's data."""
+    if not confirm:
+        raise HTTPException(422, "Confirmation required")
+    with db.connect() as con:
+        uploads.delete_all(con, tenant)
 
 
 @app.get("/v1/account/billing")

@@ -7,12 +7,13 @@ import time
 
 from fastapi import HTTPException
 
-from . import db
+from . import db, insights, mail
 
 COOKIE = "session"
 IDLE_SECONDS = 30 * 60
 MAX_SECONDS = 12 * 60 * 60
 MAX_FAILURES, LOCK_SECONDS = 5, 15 * 60
+TOKEN_SECONDS = {"verify": 24 * 3600, "reset": 30 * 60}
 # In memory: resets on restart and is per process. Use a shared store when running several.
 _failures: dict[str, list[float]] = {}
 _signups: dict[str, list[float]] = {}
@@ -48,10 +49,59 @@ def create_user(email: str, password: str, api_key: str) -> None:
             raise ValueError("That email belongs to another client")
         con.execute("INSERT OR REPLACE INTO users VALUES (?, ?, ?)", (email, tenant[0], _hash(password, secrets.token_bytes(16))))
         con.execute("DELETE FROM sessions WHERE email = ?", (email,))
+        con.execute("DELETE FROM unverified WHERE email = ?", (email,))
 
 
-def register(business: str, email: str, password: str, ip: str) -> None:
-    """Self-service sign-up: a new, empty, isolated account. Email ownership is not verified."""
+def _new_token(con, email: str, purpose: str) -> str:
+    token = secrets.token_urlsafe(32)
+    con.execute("DELETE FROM mail_tokens WHERE expires < ? OR (email = ? AND purpose = ?)", (time.time(), email, purpose))
+    con.execute("INSERT INTO mail_tokens VALUES (?, ?, ?, ?)",
+                (db.hash_key(token), email, purpose, time.time() + TOKEN_SECONDS[purpose]))
+    return token
+
+
+def _use_token(con, token: str, purpose: str) -> str:
+    """The email the link was sent to. Each link works once."""
+    con.execute("BEGIN IMMEDIATE")
+    row = con.execute("SELECT email FROM mail_tokens WHERE token_hash = ? AND purpose = ? AND expires > ?",
+                      (db.hash_key(token), purpose, time.time())).fetchone()
+    if not row:
+        raise HTTPException(400, "This link is invalid or has expired")
+    con.execute("DELETE FROM mail_tokens WHERE token_hash = ?", (db.hash_key(token),))
+    return row[0]
+
+
+def send_link(email: str, purpose: str, lang: str) -> None:
+    """Emails a fresh link if the account exists. At most 3 an hour per address."""
+    email = email.strip().lower()
+    insights.limit(f"mail|{email}|{purpose}", 3, 3600)
+    with db.connect() as con:
+        if not con.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+            return
+        token = _new_token(con, email, purpose)
+    mail.send(email, purpose, token, lang)
+
+
+def verify(token: str) -> None:
+    with db.connect() as con:
+        con.execute("DELETE FROM unverified WHERE email = ?", (_use_token(con, token, "verify"),))
+
+
+def reset(token: str, password: str) -> None:
+    if len(password) < 10:
+        raise HTTPException(422, "Password must be at least 10 characters")
+    with db.connect() as con:
+        email = _use_token(con, token, "reset")
+        con.execute("UPDATE users SET password_hash = ? WHERE email = ?", (_hash(password, secrets.token_bytes(16)), email))
+        # Signs out everyone; opening the emailed link also proves the address.
+        con.execute("DELETE FROM sessions WHERE email = ?", (email,))
+        con.execute("DELETE FROM unverified WHERE email = ?", (email,))
+    for key in [k for k in _failures if k.startswith(f"{email}|")]:
+        del _failures[key]
+
+
+def register(business: str, email: str, password: str, ip: str, lang: str = "en") -> bool:
+    """Self-service sign-up: a new, empty, isolated account. True if the email must be confirmed first."""
     if os.environ.get("ALLOW_SIGNUP", "true").lower() != "true":
         raise HTTPException(403, "Sign-up is closed")
     now = time.time()
@@ -68,10 +118,16 @@ def register(business: str, email: str, password: str, ip: str) -> None:
         tenant = con.execute("INSERT INTO tenants (name, key_hash) VALUES (?, ?)",
                              (business.strip(), db.hash_key(secrets.token_urlsafe(32)))).lastrowid
         con.execute("INSERT INTO users VALUES (?, ?, ?)", (email, tenant, _hash(password, secrets.token_bytes(16))))
+        if mail.enabled():
+            con.execute("INSERT OR REPLACE INTO unverified VALUES (?)", (email,))
     _signups[ip] = [*recent, now]
+    if not mail.enabled():
+        return False
+    send_link(email, "verify", lang)
+    return True
 
 
-def login(email: str, password: str, ip: str) -> str:
+def login(email: str, password: str, ip: str, lang: str = "en") -> str:
     email = email.strip().lower()
     now = time.time()
     key = f"{email}|{ip}"
@@ -84,6 +140,11 @@ def login(email: str, password: str, ip: str) -> str:
             _failures[key] = [*recent, now]
             raise HTTPException(401, "Incorrect email or password")
         _failures.pop(key, None)
+        pending = mail.enabled() and con.execute("SELECT 1 FROM unverified WHERE email = ?", (email,)).fetchone()
+    if pending:
+        send_link(email, "verify", lang)
+        raise HTTPException(403, "Confirm your email first. We have sent you a link.")
+    with db.connect() as con:
         token = secrets.token_urlsafe(32)
         con.execute("DELETE FROM sessions WHERE created < ?", (now - MAX_SECONDS,))
         con.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?)", (db.hash_key(token), email, user[0], now, now))

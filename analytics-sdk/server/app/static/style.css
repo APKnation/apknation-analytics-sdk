@@ -99,3 +99,9 @@ pre { background: #f0f2f5; border: 1px solid var(--line); border-radius: var(--r
 dialog { margin: auto; max-width: min(28rem, calc(100vw - 2rem)); padding: 1.5rem; border: 1px solid #d8dde5; border-radius: 6px; }
 dialog::backdrop { background: rgb(15 30 55 / .55); }
 dialog p { margin: .75rem 0; overflow-wrap: anywhere; }
+#history { margin: .75rem 0 1rem; }
+button.danger { color: #a4262c; border-color: #a4262c; }
+#login-info:empty { display: none; }
+#reset-form[hidden], #login-form[hidden] { display: none; }
+#comparison { margin-bottom: 1.25rem; }
+#abc td:last-child, #pairs td:first-child { white-space: normal; overflow-wrap: anywhere; }

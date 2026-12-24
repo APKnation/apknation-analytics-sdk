@@ -51,6 +51,15 @@ na `headers`. Siri ziandikwe kama `${JINA}`.
 Mifano iko kwenye [README ya Kiingereza](README.md#nodejs). Ita `recordSale` baada ya kuhifadhi mauzo.
 Haitoi error, kwa hiyo checkout haizuiliwi. Weka `queueFile` ili mauzo yasiyotumwa yasipotee.
 
+## Onyesha takwimu ndani ya app yako
+```ts
+const deep = await analytics.report('advanced', { from: '2026-01-01', to: '2026-01-31', tz: 'Africa/Nairobi' });
+```
+Ripoti: `summary`, `advanced` (ulinganisho, makundi ya ABC, bidhaa zinazopanda na kushuka, zinazonunuliwa
+pamoja, siku na saa bora), `visitors`, `insights`, `forecast`. Iite kwenye server yako tu; inatumia API key.
+
+Server isipopatikana, mauzo hadi 10,000 yanahifadhiwa (`maxQueue`) na kutumwa kwa mafungu baadaye.
+
 ## Python
 Nakili `analytics_client.py` kwenye project yako; [mfano uko hapa](README.md#python).
 Mauzo yasiyotumwa hubaki kwenye `.analytics-queue.json`; yatume kwa `flush()`.

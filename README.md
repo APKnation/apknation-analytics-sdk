@@ -7,6 +7,9 @@ Connect your website or app and see what your business is really doing.
 - See the profit or loss on each product
 - Track website visitors and what they view but do not buy
 - Get a 14-day sales forecast
+- Compare with the previous period: what is rising and what is falling
+- See which products bring most of your money (ABC) and which are bought together
+- Find your best days and hours
 - No need to build reports yourself
 
 ## Get it

@@ -18,6 +18,14 @@
       <p class="error" id="login-error" role="alert"></p>
       <button class="primary" type="submit" data-i18n="signIn">Ingia</button>
       <button type="button" id="switch" data-i18n="toSignUp"></button>
+      <button type="button" id="forgot" data-i18n="forgot"></button>
+      <p id="login-info" role="status"></p>
+    </form>
+    <form id="reset-form" hidden>
+      <h1 data-i18n="newPassword"></h1>
+      <label><span data-i18n="newPassword"></span><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required></label>
+      <p class="error" id="reset-error" role="alert"></p>
+      <button class="primary" type="submit" data-i18n="save"></button>
     </form>
   </main>
 
@@ -82,6 +90,12 @@
         <p id="import-result" role="status"></p>
         <button type="button" id="view-report" hidden data-i18n="viewReport">Tazama ripoti</button>
       </form>
+      <section class="panel" aria-labelledby="history-title">
+        <h2 id="history-title" data-i18n="history"></h2>
+        <p class="muted" data-i18n="historyHelp"></p>
+        <div id="history"></div>
+        <button type="button" class="danger" id="delete-all" data-i18n="deleteAll"></button>
+      </section>
     </main>
 
     <p class="notice" id="billing-banner" role="status" hidden></p>
@@ -110,6 +124,20 @@
         </form>
       </div>
       <p class="error" id="error" role="alert"></p>
+
+      <section class="panel" aria-labelledby="deep-title">
+        <h2 id="deep-title" data-i18n="deep"></h2>
+        <p class="muted" id="compared"></p>
+        <div id="comparison"></div>
+        <div class="grid">
+          <div><h2 data-i18n="rising"></h2><div id="rising"></div></div>
+          <div><h2 data-i18n="falling"></h2><div id="falling"></div></div>
+          <div><h2 data-i18n="abc"></h2><div id="abc"></div><p class="muted" data-i18n="abcHelp"></p></div>
+          <div><h2 data-i18n="pairs"></h2><div id="pairs"></div></div>
+          <div><h2 data-i18n="weekdays"></h2><div id="weekdays"></div></div>
+          <div><h2 data-i18n="hours"></h2><div id="hours"></div></div>
+        </div>
+      </section>
 
       <section class="panel">
         <h2 data-i18n="findings"></h2>

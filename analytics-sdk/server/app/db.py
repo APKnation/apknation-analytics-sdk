@@ -28,6 +28,13 @@ CREATE TABLE IF NOT EXISTS events (
   path TEXT, referrer TEXT, product_id TEXT);
 CREATE INDEX IF NOT EXISTS ix_events_date ON events (tenant_id, date);
 CREATE TABLE IF NOT EXISTS billing (tenant_id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, paid_until TEXT);
+CREATE TABLE IF NOT EXISTS uploads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL, kind TEXT NOT NULL,
+  filename TEXT NOT NULL, rows INTEGER NOT NULL, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS upload_orders (tenant_id INTEGER, order_id TEXT, upload_id INTEGER NOT NULL, PRIMARY KEY (tenant_id, order_id));
+CREATE TABLE IF NOT EXISTS upload_products (tenant_id INTEGER, product_id TEXT, upload_id INTEGER NOT NULL, PRIMARY KEY (tenant_id, product_id));
+CREATE TABLE IF NOT EXISTS unverified (email TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS mail_tokens (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, purpose TEXT NOT NULL, expires REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_orders_date ON orders (tenant_id, date);
 CREATE INDEX IF NOT EXISTS ix_items_order ON order_items (tenant_id, order_id);
 """

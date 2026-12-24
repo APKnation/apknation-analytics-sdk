@@ -90,6 +90,15 @@ export class SalesModule {}
 ```
 Then inject `Analytics` (from `apknation-analytics-sdk`) and call `recordSale`.
 
+## Show the figures in your own app
+```ts
+const deep = await analytics.report('advanced', { from: '2026-01-01', to: '2026-01-31', tz: 'Africa/Nairobi' });
+```
+Reports: `summary`, `advanced` (comparison, ABC classes, rising and falling products, bought together, best
+days and hours), `visitors`, `insights`, `forecast`. Call it on your server only; it uses your API key.
+
+While the server cannot be reached, up to 10,000 unsent sales are kept (`maxQueue`) and sent in batches later.
+
 ## Python
 Copy `analytics_client.py` (from your provider) into your project. No other packages are needed.
 
