@@ -1,0 +1,70 @@
+"""SQLite storage. Every table is keyed by tenant_id; money is stored in cents."""
+import hashlib
+import os
+import secrets
+import sqlite3
+import sys
+from contextlib import contextmanager
+from getpass import getpass
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS tenants (id INTEGER PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS products (
+  tenant_id INTEGER NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, price INTEGER, cost INTEGER,
+  PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS orders (
+  tenant_id INTEGER NOT NULL, id TEXT NOT NULL, date TEXT NOT NULL, status TEXT,
+  PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS order_items (
+  tenant_id INTEGER NOT NULL, order_id TEXT NOT NULL, product_id TEXT NOT NULL,
+  quantity REAL NOT NULL, price INTEGER NOT NULL, discount INTEGER NOT NULL, cost INTEGER);
+CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, tenant_id INTEGER NOT NULL, password_hash TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, tenant_id INTEGER NOT NULL, created REAL NOT NULL, last_seen REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_orders_date ON orders (tenant_id, date);
+CREATE INDEX IF NOT EXISTS ix_items_order ON order_items (tenant_id, order_id);
+"""
+
+
+@contextmanager
+def connect():
+    """One transaction per block: commits on success, rolls back on error."""
+    con = sqlite3.connect(os.environ.get("ANALYTICS_DB", "analytics.db"), timeout=30)
+    try:
+        con.executescript(SCHEMA)
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+def hash_key(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def create_tenant(name: str) -> str:
+    key = "ak_" + secrets.token_urlsafe(32)
+    with connect() as con:
+        con.execute("INSERT INTO tenants (name, key_hash) VALUES (?, ?)", (name, hash_key(key)))
+    return key
+
+
+def main(args: list[str]) -> None:
+    usage = 'usage: python -m app.db "Client name"   |   python -m app.db user EMAIL'
+    if len(args) == 1:
+        print(create_tenant(args[0]))
+    elif len(args) == 2 and args[0] == "user":
+        from .auth import create_user
+
+        key = os.environ.get("ANALYTICS_KEY") or getpass("Client API key: ")
+        try:
+            create_user(args[1], getpass("New password (10+ characters): "), key)
+        except ValueError as error:
+            sys.exit(str(error))
+        print("User saved. Sign in at the server address, e.g. http://localhost:8000")
+    else:
+        sys.exit(usage)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

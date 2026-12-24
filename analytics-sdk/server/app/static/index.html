@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="sw">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analytics</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main id="login" class="login" hidden>
+    <form id="login-form">
+      <h1>Analytics</h1>
+      <p class="muted">Ingia kuona ripoti za biashara yako.</p>
+      <label>Email<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="error" id="login-error" role="alert"></p>
+      <button class="primary" type="submit">Ingia</button>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <header>
+      <strong>Analytics</strong>
+      <span class="muted" id="who"></span>
+      <button id="logout">Toka</button>
+    </header>
+    <main class="page">
+      <div class="toolbar">
+        <div>
+          <h1>Muhtasari wa mauzo</h1>
+          <p class="muted" id="period"></p>
+        </div>
+        <form id="range">
+          <div class="presets" role="group" aria-label="Kipindi">
+            <button type="button" data-days="7">Siku 7</button>
+            <button type="button" data-days="30">Siku 30</button>
+            <button type="button" data-days="90">Siku 90</button>
+          </div>
+          <label>Kuanzia<input type="date" name="from" required></label>
+          <label>Hadi<input type="date" name="to" required></label>
+          <button class="primary">Onyesha</button>
+        </form>
+      </div>
+      <p class="error" id="error" role="alert"></p>
+
+      <section class="stats">
+        <article><h2>Mauzo</h2><output id="revenue"></output></article>
+        <article><h2>Faida</h2><output id="profit"></output><small id="coverage"></small></article>
+        <article><h2>Orders</h2><output id="orders"></output></article>
+        <article><h2>Wastani kwa order</h2><output id="average"></output></article>
+      </section>
+
+      <section class="panel">
+        <h2>Mauzo ya kila siku</h2>
+        <div id="chart" class="chart"></div>
+        <p class="muted" id="chart-note"></p>
+      </section>
+
+      <div class="grid">
+        <section class="panel"><h2>Zinazouzika zaidi</h2><div id="bestSellers"></div></section>
+        <section class="panel"><h2>Zinazouzika kidogo</h2><div id="slowSellers"></div></section>
+        <section class="panel"><h2>Zenye faida zaidi</h2><div id="mostProfitable"></div></section>
+        <section class="panel"><h2>Za hasara</h2><div id="lossMaking"></div></section>
+      </div>
+      <section class="panel"><h2>Hazijauzwa kabisa katika kipindi hiki</h2><ul id="unsold" class="chips"></ul></section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
