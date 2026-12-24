@@ -21,10 +21,43 @@
   <div id="app" hidden>
     <header>
       <strong>Analytics</strong>
+      <nav aria-label="Kurasa">
+        <button type="button" data-view="reports" aria-current="page">Ripoti</button>
+        <button type="button" data-view="upload">Pakia data</button>
+      </nav>
       <span class="muted" id="who"></span>
       <button id="logout">Toka</button>
     </header>
-    <main class="page">
+    <main class="page" id="upload" hidden>
+      <div>
+        <h1>Pakia Excel au CSV</h1>
+        <p class="muted">Mstari wa kwanza uwe majina ya columns. Mwisho MB 5 au mistari 20,000.
+          Mifano: <a href="/static/mfano-mauzo.csv" download>mauzo</a>, <a href="/static/mfano-bidhaa.csv" download>bidhaa</a>.</p>
+      </div>
+      <form id="import" class="panel">
+        <div class="fields">
+          <label>Aina ya data
+            <select name="kind"><option value="sales">Mauzo</option><option value="products">Bidhaa na gharama</option></select>
+          </label>
+          <label>File<input type="file" name="file" accept=".xlsx,.csv" required></label>
+          <label data-sales>Tarehe za maandishi
+            <select name="date_order"><option value="dmy">Siku/Mwezi/Mwaka</option><option value="mdy">Mwezi/Siku/Mwaka</option></select>
+          </label>
+        </div>
+        <div id="mapper" hidden>
+          <h2>Oanisha columns</h2>
+          <div id="mapping" class="fields"></div>
+          <h2>Mfano wa data yako</h2>
+          <div id="sample"></div>
+          <button class="primary" id="import-button">Ingiza data</button>
+        </div>
+        <ul id="import-errors" class="error" role="alert"></ul>
+        <p id="import-result" role="status"></p>
+        <button type="button" id="view-report" hidden>Tazama ripoti</button>
+      </form>
+    </main>
+
+    <main class="page" id="reports">
       <div class="toolbar">
         <div>
           <h1>Muhtasari wa mauzo</h1>

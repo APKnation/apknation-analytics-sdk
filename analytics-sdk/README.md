@@ -17,6 +17,14 @@ Tests: `pip install httpx && python -m unittest discover -s tests -t .`
 
 Then open http://localhost:8000. Sessions end after 30 idle minutes (12 hours at most).
 
+## Excel / CSV upload
+Signed in, open "Pakia data". First row = column names; .xlsx (first sheet) or .csv; 5 MB / 20,000 rows.
+- One sales row is one product sold. Rows sharing a receipt number form one order.
+- Without a receipt number, uploading the same file again does not double it, but identical sales split across two files count once.
+- Re-uploading a receipt replaces it, so keep all rows of one receipt in the same file.
+- A comma in a number is a thousands separator. Old .xls files: save as .xlsx first.
+- Upload products with buying cost (before or after sales) to get profit.
+
 ## Try it
     cd sdk && npm install                   # also builds
     cd .. && ANALYTICS_KEY=ak_... node examples/demo-shop.cjs

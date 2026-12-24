@@ -1,8 +1,12 @@
+import io
+import json
 import os
 import tempfile
 import unittest
+from datetime import datetime
 
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
 
 os.environ["ANALYTICS_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
 from app import auth, db  # noqa: E402
@@ -72,6 +76,49 @@ class ApiTest(unittest.TestCase):
         body = {"email": "nobody@example.com", "password": "wrong-password"}
         codes = [browser.post("/v1/auth/login", json=body).status_code for _ in range(6)]
         self.assertEqual(codes[-1], 429)
+
+    def upload(self, kind, content, mapping, name="data.csv", headers=None):
+        return self.client.post(
+            "/v1/import", headers=headers or self.auth, files={"file": (name, content)},
+            data={"kind": kind, "mapping": json.dumps(mapping)},
+        )
+
+    SALES = {"date": "Tarehe", "product": "Bidhaa", "quantity": "Idadi", "total": "Jumla"}
+
+    def test_csv_sales_then_costs(self):
+        sales = 'Tarehe,Bidhaa,Idadi,Jumla\n25/12/2026,Rice,3,"KES 1,000"\n25/12/2026,Rice,3,"KES 1,000"\n'
+        for _ in range(2):  # the same file twice must not double
+            self.assertEqual(self.upload("sales", sales, self.SALES).status_code, 200)
+        totals = self.report()["totals"]
+        self.assertEqual((totals["orders"], totals["revenue"], totals["profit"]), (2, 2000.0, None))
+        products = "Code;Jina;Gharama\nR1;rice;200\n"
+        self.assertEqual(self.upload("products", products, {"id": "Code", "name": "Jina", "cost": "Gharama"}).status_code, 200)
+        self.assertEqual(self.report()["totals"]["profit"], 800.0)
+
+    def test_excel_import(self):
+        book = Workbook()
+        book.active.append(["Tarehe", "Bidhaa", "Idadi", "Jumla"])
+        book.active.append([datetime(2026, 12, 25, 9, 0), "Soap", 2, 200])
+        data = io.BytesIO()
+        book.save(data)
+        preview = self.client.post("/v1/import/preview", headers=self.auth, files={"file": ("a.xlsx", data.getvalue())})
+        self.assertEqual(preview.json()["suggested"]["sales"]["product"], "Bidhaa")
+        self.assertEqual(self.upload("sales", data.getvalue(), self.SALES, "a.xlsx").json()["orders"], 1)
+
+    def test_one_bad_row_imports_nothing(self):
+        sales = "Tarehe,Bidhaa,Idadi,Jumla\n25/12/2026,Rice,1,10\nkesho,Rice,1,10\n"
+        response = self.upload("sales", sales, self.SALES)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Mstari 3", response.json()["detail"]["errors"][0])
+        self.assertEqual(self.report()["totals"]["orders"], 0)
+
+    def test_import_needs_auth_and_own_origin(self):
+        self.assertEqual(self.upload("sales", "x", {}, headers={"Authorization": "Bearer no"}).status_code, 401)
+        auth.create_user("imp@example.com", "correct-horse-1", self.auth["Authorization"].split()[1])
+        browser = TestClient(app)
+        browser.post("/v1/auth/login", json={"email": "imp@example.com", "password": "correct-horse-1"})
+        response = browser.post("/v1/import/preview", headers={"Origin": "https://evil.example"}, files={"file": ("a.csv", "a\n1\n")})
+        self.assertEqual(response.status_code, 403)
 
 
 if __name__ == "__main__":

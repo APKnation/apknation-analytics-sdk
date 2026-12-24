@@ -16,13 +16,14 @@ function el(tag, text, className) {
 }
 
 async function api(path, body) {
+  const form = body instanceof FormData;
   const res = await fetch(path, body === undefined ? {} : {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: form ? {} : { 'Content-Type': 'application/json' },
+    body: form ? body : JSON.stringify(body),
   });
   const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) throw Object.assign(new Error(typeof data?.detail === 'string' ? data.detail : 'Imeshindikana. Jaribu tena.'), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(typeof data?.detail === 'string' ? data.detail : 'Imeshindikana. Jaribu tena.'), { status: res.status, errors: data?.detail?.errors });
   return data;
 }
 
@@ -36,6 +37,8 @@ function signedIn(email) {
   $('login').hidden = true;
   $('app').hidden = false;
   $('who').textContent = email;
+  resetImport();
+  view('reports');
   preset(30);
 }
 
@@ -141,5 +144,128 @@ range.addEventListener('submit', (event) => {
   load();
 });
 document.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => preset(Number(b.dataset.days))));
+
+const importForm = $('import');
+const LABELS = {
+  sales: { date: 'Tarehe *', product: 'Bidhaa *', quantity: 'Idadi *', price: 'Bei ya moja *', total: 'au Jumla ya mstari', cost: 'Gharama ya moja', discount: 'Punguzo la mstari', order: 'Namba ya risiti', status: 'Hali' },
+  products: { name: 'Jina *', id: 'Code / SKU', price: 'Bei ya kuuza', cost: 'Gharama ya kununua' },
+};
+let file = null;
+let imported = null;
+
+function view(name) {
+  $('reports').hidden = name !== 'reports';
+  $('upload').hidden = name !== 'upload';
+  document.querySelectorAll('[data-view]').forEach((b) => (b.dataset.view === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+}
+
+function clearResult() {
+  $('import-errors').replaceChildren();
+  $('import-result').textContent = '';
+  $('view-report').hidden = true;
+}
+
+function resetImport() {
+  importForm.reset();
+  file = null;
+  $('mapper').hidden = true;
+  document.querySelector('[data-sales]').hidden = false;
+  clearResult();
+}
+
+function fail(err) {
+  if (err.status === 401) return signedOut('Muda wa session umeisha. Ingia tena.');
+  $('import-errors').replaceChildren(...(err.errors ?? [err.message]).map((m) => el('li', m)));
+}
+
+function mapper() {
+  if (!file) return;
+  const kind = importForm.kind.value;
+  $('mapping').replaceChildren(...Object.entries(LABELS[kind]).map(([field, label]) => {
+    const select = el('select');
+    select.name = `map-${field}`;
+    select.append(new Option('— haipo —', ''), ...file.columns.map((c) => new Option(c, c)));
+    select.value = file.suggested[kind][field] ?? '';
+    const wrap = el('label', label);
+    wrap.append(select);
+    return wrap;
+  }));
+  const node = el('table');
+  const head = node.createTHead().insertRow();
+  file.columns.forEach((c) => head.append(el('th', c)));
+  const body = node.createTBody();
+  file.sample.forEach((row) => body.insertRow().append(...row.map((v) => el('td', v))));
+  const wrap = el('div', undefined, 'table-wrap');
+  wrap.append(node);
+  $('sample').replaceChildren(wrap);
+  $('mapper').hidden = false;
+}
+
+importForm.file.addEventListener('change', async () => {
+  const chosen = importForm.file.files[0];
+  file = null;
+  $('mapper').hidden = true;
+  clearResult();
+  if (!chosen) return;
+  const data = new FormData();
+  data.append('file', chosen);
+  $('import-result').textContent = 'Inasoma file…';
+  try {
+    const result = await api('/v1/import/preview', data);
+    if (importForm.file.files[0] !== chosen) return;
+    file = result;
+    $('import-result').textContent = `Mistari ${money.format(file.rows)} imesomwa.`;
+    mapper();
+  } catch (err) {
+    $('import-result').textContent = '';
+    fail(err);
+  }
+});
+
+importForm.kind.addEventListener('change', () => {
+  document.querySelector('[data-sales]').hidden = importForm.kind.value !== 'sales';
+  clearResult();
+  mapper();
+});
+
+importForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!file) return;
+  const kind = importForm.kind.value;
+  const mapping = Object.fromEntries(Object.keys(LABELS[kind]).map((f) => [f, importForm[`map-${f}`].value]));
+  const data = new FormData();
+  data.append('file', importForm.file.files[0]);
+  data.append('kind', kind);
+  data.append('mapping', JSON.stringify(mapping));
+  data.append('date_order', importForm.date_order.value);
+  data.append('tz', zone);
+  clearResult();
+  $('import-button').disabled = true;
+  try {
+    imported = await api('/v1/import', data);
+    $('import-result').textContent = kind === 'sales'
+      ? `Imefanikiwa: orders ${money.format(imported.orders)} (${imported.from} hadi ${imported.to}).`
+      : `Imefanikiwa: bidhaa ${money.format(imported.products)}.`;
+    $('view-report').hidden = false;
+  } catch (err) {
+    fail(err);
+  } finally {
+    $('import-button').disabled = false;
+  }
+});
+
+$('view-report').addEventListener('click', () => {
+  if (imported.from) {
+    range.from.value = imported.from;
+    range.to.value = imported.to;
+    document.querySelectorAll('[data-days]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  }
+  view('reports');
+  load();
+});
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+  view(b.dataset.view);
+  if (b.dataset.view === 'reports') load();
+}));
 
 api('/v1/auth/me').then((u) => signedIn(u.email), () => signedOut());

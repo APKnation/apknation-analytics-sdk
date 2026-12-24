@@ -1,40 +1,18 @@
-from datetime import date, datetime, timedelta, timezone
+import json
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Annotated
+from urllib.parse import urlsplit
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, db, reports
-
-Id = Annotated[str, Field(min_length=1, max_length=100)]
-Money = Annotated[float, Field(ge=0, le=1e12)]
-
-
-class Product(BaseModel):
-    id: Id
-    name: str = Field(min_length=1, max_length=300)
-    price: Money | None = None
-    cost: Money | None = None
-
-
-class Item(BaseModel):
-    productId: Id
-    quantity: float = Field(gt=0, le=1e9)
-    price: Money
-    discount: Money = 0
-    cost: Money | None = None
-
-
-class Order(BaseModel):
-    id: Id
-    date: datetime
-    status: str | None = Field(default=None, max_length=50)
-    items: list[Item] = Field(max_length=1000)
-
+from . import auth, db, imports, reports
+from . import store
+from .store import Order, Product
 
 class Batch(BaseModel):
     products: list[Product] = Field(default=[], max_length=500)
@@ -64,6 +42,49 @@ def viewer(authorization: str = Header(default=""), session: str = Cookie(defaul
     raise HTTPException(401, "Sign in required")
 
 
+def editor(request: Request, tenant: int = Depends(viewer)) -> int:
+    """For writes from the browser: a cookie is only honoured for requests from our own pages."""
+    origin = request.headers.get("origin")
+    if not request.headers.get("authorization") and origin and urlsplit(origin).netloc != request.headers.get("host"):
+        raise HTTPException(403, "Cross-origin request refused")
+    return tenant
+
+
+def upload(file: UploadFile) -> tuple[str, bytes]:
+    return file.filename or "", file.file.read(imports.MAX_BYTES + 1)
+
+
+@app.post("/v1/import/preview")
+def import_preview(file: UploadFile = File(), tenant: int = Depends(editor)) -> dict:
+    try:
+        return imports.preview(*upload(file))
+    except imports.ImportFailed as error:
+        raise HTTPException(422, {"errors": error.errors}) from None
+
+
+@app.post("/v1/import")
+def import_file(
+    file: UploadFile = File(),
+    kind: Literal["sales", "products"] = Form(),
+    mapping: str = Form(max_length=5000),
+    date_order: Literal["dmy", "mdy"] = Form(default="dmy"),
+    tz: str = Form(default="Africa/Nairobi"),
+    tenant: int = Depends(editor),
+) -> dict:
+    try:
+        zone = ZoneInfo(tz)
+        columns = json.loads(mapping)
+        if not isinstance(columns, dict):
+            raise ValueError
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(422, "Invalid request") from None
+    try:
+        with db.connect() as con:
+            return imports.run(con, tenant, kind, *upload(file), columns, date_order, zone)
+    except imports.ImportFailed as error:
+        raise HTTPException(422, {"errors": error.errors}) from None
+
+
 class Login(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=200)
@@ -90,44 +111,11 @@ def me(session: str = Cookie(default="", alias=auth.COOKIE)) -> dict:
     return {"email": user[0]}
 
 
-def cents(value: float | None) -> int | None:
-    return None if value is None else round(value * 100)
-
-
-def utc(value: datetime) -> str:
-    """Times without a zone are taken as UTC."""
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-
-
 @app.post("/v1/ingest")
 def ingest(batch: Batch, tenant: int = Depends(tenant_id)) -> dict:
     """Idempotent: sending the same records again replaces them."""
     with db.connect() as con:
-        con.executemany(
-            "INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?)",
-            [(tenant, p.id, p.name, cents(p.price), cents(p.cost)) for p in batch.products],
-        )
-        for order in batch.orders:
-            # Keep the cost recorded at first sync, so later price changes do not rewrite past profit.
-            known = dict(con.execute(
-                "SELECT product_id, cost FROM order_items WHERE tenant_id = ? AND order_id = ? AND cost IS NOT NULL",
-                (tenant, order.id),
-            ).fetchall())
-            current = {}
-            for item in order.items:
-                row = con.execute("SELECT cost FROM products WHERE tenant_id = ? AND id = ?", (tenant, item.productId)).fetchone()
-                current[item.productId] = row[0] if row else None
-            con.execute("INSERT OR REPLACE INTO orders VALUES (?, ?, ?, ?)", (tenant, order.id, utc(order.date), order.status))
-            con.execute("DELETE FROM order_items WHERE tenant_id = ? AND order_id = ?", (tenant, order.id))
-            con.executemany(
-                "INSERT INTO order_items VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [(
-                    tenant, order.id, i.productId, i.quantity, cents(i.price), cents(i.discount),
-                    cents(i.cost) if i.cost is not None else known.get(i.productId, current[i.productId]),
-                ) for i in order.items],
-            )
+        store.save(con, tenant, batch.products, batch.orders)
     return {"products": len(batch.products), "orders": len(batch.orders)}
 
 
