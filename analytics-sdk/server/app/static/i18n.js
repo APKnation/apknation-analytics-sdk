@@ -111,7 +111,12 @@ const STRINGS = {
   "trackerHelp": "Paste into your website. No cookies. This key is public and can only add visits.",
   "question": "Your question (leave empty for a general review)",
   "assistant": "AI assistant",
-  "aiOff": "AI is not switched on. Set it in the server .env file, then restart the server."
+  "aiOff": "AI is not switched on. Set it in the server .env file, then restart the server.",
+  "payTitle": "Your free period has ended",
+  "payText": "You have used the service free for two months. To continue, please pay. Contact us:",
+  "later": "Later",
+  "payBanner": "Payment is due. Contact {0} or {1}.",
+  "endingSoon": "Your access ends in {0} days."
  },
  "sw": {
   "intro": "Ingia kuona ripoti za biashara yako.",
@@ -224,7 +229,12 @@ const STRINGS = {
   "trackerHelp": "Bandika kwenye website yako. Hakuna cookies. Key hii ni ya wazi na inaweza kuongeza matembezi tu.",
   "question": "Swali lako (acha wazi kwa uchambuzi wa jumla)",
   "assistant": "Msaidizi wa AI",
-  "aiOff": "AI haijawashwa. Iweke kwenye file la .env la server, kisha washa server upya."
+  "aiOff": "AI haijawashwa. Iweke kwenye file la .env la server, kisha washa server upya.",
+  "payTitle": "Muda wako wa bure umeisha",
+  "payText": "Umetumia huduma bure kwa miezi miwili. Ili kuendelea, tafadhali lipia. Wasiliana nasi:",
+  "later": "Baadaye",
+  "payBanner": "Malipo yanahitajika. Wasiliana na {0} au {1}.",
+  "endingSoon": "Muda wako unaisha baada ya siku {0}."
  }
 };
 function remember(key, value) {

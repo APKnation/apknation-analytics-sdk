@@ -1,82 +1,71 @@
 # APKnation Analytics SDK
 
-Sales and website analytics any business can plug into its own system: see what sells, what does not,
-what makes or loses money, and what to expect next.
+Connect your website or app and see what your business is really doing.
 
-> **Status:** early development (v0.1). Not yet published to npm or hosted publicly.
+## How it helps you
+- Know which products sell and which do not
+- See the profit or loss on each product
+- Track website visitors and what they view but do not buy
+- Get a 14-day sales forecast
+- No need to build reports yourself
 
-## Features
-- Best and slow sellers, unsold products, profit and loss per product
-- Website visitors, top pages, referrers and viewed-but-not-bought products, without cookies
-- 14-day sales forecast
-- Plain-language findings, plus an optional AI assistant that answers questions about your sales
-- Dashboard in English and Swahili, on desktop and mobile
+## Get it
+1. Create your account on the analytics website we give you.
+2. Open **Connect** and copy your **API key**. Keep it on your server only.
+3. Get the package file, `analytics-sdk-0.1.0.tgz`.
 
-## Connect any system
-| You have | Use |
-|---|---|
-| Spreadsheets | Excel / CSV upload |
-| A REST API | Node package that syncs automatically |
-| Node.js or NestJS | `recordSale()` |
-| Python (Django, Flask, FastAPI) | Python client |
-| Any other language | HTTP API (`POST /v1/ingest`) |
+No developer? Skip installation: open **Upload data** and upload your Excel or CSV file.
 
-## Architecture
-```
-Your system / files / website  ──►  Analytics server  ──►  Dashboard
-   (SDK, Python, HTTP, CSV)        (FastAPI, SQLite)
-```
-
-| Folder | Contents |
-|---|---|
-| `analytics-sdk/sdk` | TypeScript SDK and CLI (Node 18+) |
-| `analytics-sdk/server` | API, reports and dashboard (Python) |
-| `analytics-sdk/clients/python` | Python client |
-| `analytics-sdk/examples` | Demo script and sample data |
-
-## Quick start
-Requires Python 3.10+.
+## Install
+You need Node.js 18 or newer on your server.
 
 ```bash
-git clone https://github.com/APKnation/apknation-analytics-sdk.git
-cd apknation-analytics-sdk/analytics-sdk/server
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --port 8000
+npm install ./analytics-sdk-0.1.0.tgz
+npx analytics-sdk init
 ```
-Open http://localhost:8000, create an account and upload a file.
 
-### Build the Node package
+## Connect your website or app
+The SDK reads your products and orders from your own API. You only tell it where they are and what your
+fields are called. Edit `analytics.config.json`:
+
+```json
+{
+  "apiKey": "${ANALYTICS_KEY}",
+  "endpoint": "https://analytics.example.com",
+  "stateFile": ".analytics-state.json",
+  "sources": {
+    "products": {
+      "url": "https://yourshop.com/api/products",
+      "map": { "id": "sku", "name": "title", "price": "price", "cost": "buying_price" }
+    },
+    "orders": {
+      "url": "https://yourshop.com/api/orders",
+      "map": {
+        "id": "order_no", "date": "created_at", "status": "status", "items": "lines",
+        "item": { "productId": "sku", "quantity": "qty", "price": "unit_price" }
+      }
+    }
+  }
+}
+```
+
+On the left is our name; on the right is **your** field name. If your API needs a token, add
+`"headers": { "Authorization": "Bearer ${MY_TOKEN}" }` to the source.
+
 ```bash
-cd analytics-sdk/sdk
-npm install && npm pack
+export ANALYTICS_KEY=your_key
+npx analytics-sdk check    # tests the connection, sends none of your data
+npx analytics-sdk start    # keeps your reports up to date
 ```
 
-### AI assistant (optional)
-Create a `.env` file in the repository root. Never commit it.
+Then sign in to see your reports.
 
-```
-AI_MODEL=qwen/qwen3.8-27b
-AI_API_KEY=your_groq_key
-```
-Ollama and Anthropic also work. Sales totals and product names are sent to the provider you choose.
-AI answers can be wrong: check them against the figures on the dashboard.
+### Other ways to connect
+- **Node.js / NestJS:** call `recordSale()` after each sale
+- **Python / Django:** use our Python client
+- **PHP, Java, C# and others:** send JSON to `POST /v1/ingest`
+- **Website visitors:** paste the snippet shown on **Connect** into your site
 
-## Security and privacy
-- Passwords hashed with scrypt; HttpOnly session cookies; idle sessions expire
-- Data separated per business; API keys can be rotated
-- The visitor tracker stores no IP addresses and drops query strings
-
-## Before production
-- [ ] Email verification and password reset
-- [ ] PostgreSQL and backups
-- [ ] A way to undo a wrong upload
-- [ ] Tested Docker deployment
-- [ ] Privacy policy and terms
-
-## Tests
-```bash
-cd analytics-sdk/server
-pip install httpx
-python -m unittest discover -s tests -t .
-```
+## Pricing
+- **Free for 2 months**, counted from the day you first send data.
+- After that the service is paid. A message in your account tells you how to pay.

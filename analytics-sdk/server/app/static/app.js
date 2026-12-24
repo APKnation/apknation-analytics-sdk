@@ -30,6 +30,8 @@ async function api(path, body) {
 }
 
 function signedOut(message = '') {
+  $('paywall').close();
+  $('billing-banner').hidden = true;
   $('app').hidden = true;
   $('login').hidden = false;
   $('login-error').textContent = message;
@@ -42,6 +44,25 @@ function signedIn(email) {
   resetImport();
   view('reports');
   preset(30);
+  checkBilling();
+}
+
+// A reminder only: reports stay available after the trial.
+async function checkBilling() {
+  try {
+    const bill = await api('/v1/account/billing');
+    const expired = bill.status === 'expired';
+    const ending = !expired && bill.status !== 'not_started' && bill.daysLeft <= 7;
+    $('billing-banner').hidden = !expired && !ending;
+    $('billing-banner').textContent = expired ? t('payBanner', bill.email, bill.phone) : ending ? t('endingSoon', bill.daysLeft) : '';
+    $('pay-email').textContent = bill.email;
+    $('pay-email').href = `mailto:${bill.email}`;
+    $('pay-phone').textContent = bill.phone;
+    $('pay-phone').href = `tel:${bill.phone}`;
+    if (expired && !$('paywall').open) $('paywall').showModal();
+  } catch {
+    // The reports matter more than the reminder.
+  }
 }
 
 function preset(days) {

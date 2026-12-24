@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS events (
   tenant_id INTEGER NOT NULL, date TEXT NOT NULL, type TEXT NOT NULL, visitor TEXT NOT NULL,
   path TEXT, referrer TEXT, product_id TEXT);
 CREATE INDEX IF NOT EXISTS ix_events_date ON events (tenant_id, date);
+CREATE TABLE IF NOT EXISTS billing (tenant_id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, paid_until TEXT);
 CREATE INDEX IF NOT EXISTS ix_orders_date ON orders (tenant_id, date);
 CREATE INDEX IF NOT EXISTS ix_items_order ON order_items (tenant_id, order_id);
 """
@@ -64,7 +65,7 @@ def rotate_key(tenant: int) -> str:
 
 
 def main(args: list[str]) -> None:
-    usage = 'usage: python -m app.db "Client name"   |   python -m app.db user EMAIL'
+    usage = 'usage: python -m app.db "Client name"   |   python -m app.db user EMAIL   |   python -m app.db paid EMAIL MONTHS'
     if len(args) == 1:
         print(create_tenant(args[0]))
     elif len(args) == 2 and args[0] == "user":
@@ -76,6 +77,15 @@ def main(args: list[str]) -> None:
         except ValueError as error:
             sys.exit(str(error))
         print("User saved. Sign in at the server address, e.g. http://localhost:8000")
+    elif len(args) == 3 and args[0] == "paid":
+        from . import billing
+
+        try:
+            with connect() as con:
+                until = billing.mark_paid(con, args[1], int(args[2]))
+        except ValueError as error:
+            sys.exit(str(error))
+        print(f"Paid until {until:%Y-%m-%d}")
     else:
         sys.exit(usage)
 

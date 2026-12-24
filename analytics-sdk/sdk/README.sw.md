@@ -1,7 +1,9 @@
 # Analytics SDK
 
 Uchambuzi wa mauzo na website kwa biashara yoyote: bidhaa zinazouzika na zisizouzika, faida na hasara
-kwa kila bidhaa, wageni, utabiri wa siku 14 na msaidizi wa AI (si lazima).
+kwa kila bidhaa, wageni na utabiri wa siku 14.
+
+Bure kwa miezi 2 tangu utume data ya kwanza; baada ya hapo huduma inalipiwa.
 
 [Read in English](README.md)
 

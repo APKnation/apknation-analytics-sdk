@@ -1,7 +1,9 @@
 # Analytics SDK
 
 Sales and website analytics for any business: best and slow sellers, profit and loss per product,
-visitors, a 14-day forecast and an optional AI assistant.
+visitors and a 14-day forecast.
+
+Free for 2 months from the first data you send; after that the service is paid.
 
 [Soma kwa Kiswahili](README.sw.md)
 

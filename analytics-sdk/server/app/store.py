@@ -5,6 +5,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
+from . import billing
+
 Id = Annotated[str, Field(min_length=1, max_length=100)]
 Money = Annotated[float, Field(ge=0, le=1e12)]
 
@@ -44,6 +46,8 @@ def utc(value: datetime) -> str:
 
 def save(con: sqlite3.Connection, tenant: int, products: list[Product], orders: list[Order]) -> None:
     """Idempotent: the same records again replace the earlier ones."""
+    if products or orders:
+        billing.start(con, tenant)
     con.executemany(
         "INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?)",
         [(tenant, p.id, p.name, cents(p.price), cents(p.cost)) for p in products],

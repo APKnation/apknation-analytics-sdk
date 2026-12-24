@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
 os.environ["ANALYTICS_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
-from app import auth, db, insights  # noqa: E402
+from app import auth, billing, db, insights  # noqa: E402
 from app.main import app  # noqa: E402
 
 DAY = "2026-12-24T22:30:00Z"  # 25 December in Nairobi
@@ -201,6 +201,21 @@ class ApiTest(unittest.TestCase):
             data={"kind": "sales", "mapping": json.dumps(mapping)}, headers=self.auth)
         self.assertEqual(response.status_code, 422)
         self.assertIn("more than once", response.text)
+
+    def test_billing_starts_with_first_data_then_expires_until_paid(self):
+        key = db.create_tenant("Bill")
+        auth.create_user("bill@x.com", "correct-horse-1", key)
+        headers = {"Authorization": f"Bearer {key}"}
+        read = lambda: self.client.get("/v1/account/billing", headers=headers).json()
+        self.assertEqual(read()["status"], "not_started")
+        self.client.post("/v1/ingest", json={"products": [{"id": "A", "name": "A"}]}, headers=headers)
+        self.assertEqual((read()["status"], read()["daysLeft"]), ("trial", 60))
+        with db.connect() as con:
+            con.execute("UPDATE billing SET started_at = '2020-01-01T00:00:00+00:00' WHERE started_at > '2021'")
+        self.assertEqual(read()["status"], "expired")
+        with db.connect() as con:
+            billing.mark_paid(con, "BILL@x.com", 1)
+        self.assertEqual((read()["status"], read()["daysLeft"]), ("paid", 30))
 
 
 if __name__ == "__main__":

@@ -84,6 +84,14 @@
       </form>
     </main>
 
+    <p class="notice" id="billing-banner" role="status" hidden></p>
+    <dialog id="paywall" aria-labelledby="paywall-title">
+      <h2 id="paywall-title" data-i18n="payTitle"></h2>
+      <p data-i18n="payText"></p>
+      <p><a id="pay-email"></a><br><a id="pay-phone"></a></p>
+      <form method="dialog"><button data-i18n="later"></button></form>
+    </dialog>
+
     <main class="page" id="reports">
       <div class="toolbar">
         <div>

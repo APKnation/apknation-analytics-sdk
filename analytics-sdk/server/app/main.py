@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, db, imports, insights, reports
+from . import auth, billing, db, imports, insights, reports
 from . import store
 from .store import Order, Product
 
@@ -210,6 +210,12 @@ async def collect(request: Request) -> None:
         if len(body) > 4096:
             raise HTTPException(413, "Event too large")
     insights.collect(bytes(body), request.client.host if request.client else "", request.headers.get("user-agent", ""))
+
+
+@app.get("/v1/account/billing")
+def account_billing(tenant: int = Depends(viewer)) -> dict:
+    with db.connect() as con:
+        return billing.status(con, tenant)
 
 
 @app.get("/v1/site")
