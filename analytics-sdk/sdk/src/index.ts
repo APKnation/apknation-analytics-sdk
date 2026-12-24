@@ -1,4 +1,12 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
+
+/** A completed (or changed) sale sent by the client's own code. */
+export interface Sale {
+  id: string;
+  date?: string | Date;
+  status?: string;
+  items: { productId: string; quantity: number; price: number; discount?: number; cost?: number; name?: string }[];
+}
 
 /** Field names are dot paths into the client's own JSON, e.g. "customer.total". */
 export interface OrderMap {
@@ -29,7 +37,10 @@ export interface AnalyticsConfig {
   apiKey: string;
   /** The analytics server, e.g. https://analytics.example.com */
   endpoint: string;
-  sources: { orders: Source<OrderMap>; products: Source<ProductMap> };
+  /** For pulling from your REST API. Omit if you only call recordSale(). */
+  sources?: { orders: Source<OrderMap>; products: Source<ProductMap> };
+  /** Keeps unsent sales across restarts. One file per running process. */
+  queueFile?: string;
   intervalMinutes?: number;
   /** Remembers the last successful sync across restarts. */
   stateFile?: string;
@@ -67,6 +78,10 @@ export class Analytics {
   private running?: Promise<SyncResult>;
   private readonly log: (message: string) => void;
 
+  private queue?: Promise<Sale[]>;
+  private flushing?: Promise<void>;
+  private saving: Promise<void> = Promise.resolve();
+
   constructor(private readonly config: AnalyticsConfig) {
     if (!config.apiKey) throw new Error('analytics-sdk: apiKey is required');
     const url = new URL(config.endpoint);
@@ -79,14 +94,75 @@ export class Analytics {
   /** Syncs now and then on every interval. A failed run is logged and retried next time. */
   start(): void {
     if (this.timer) return;
-    const run = () =>
+    const run = () => {
+      void this.flush();
+      if (!this.config.sources) return;
       void this.sync().then(
         (r) => this.log(`synced ${r.products} products, ${r.orders} orders`),
         (e: Error) => this.log(`sync failed: ${e.message}`),
       );
+    };
     run();
     this.timer = setInterval(run, (this.config.intervalMinutes ?? 5) * 60_000);
     this.timer.unref();
+  }
+
+  /**
+   * Call after a sale is saved in your own database. Never throws: a sale that cannot be sent now
+   * stays queued and is retried, so your checkout is never blocked by analytics.
+   */
+  async recordSale(sale: Sale): Promise<void> {
+    try {
+      const date = new Date(sale.date ?? Date.now());
+      if (!sale.id || !sale.items?.length || Number.isNaN(date.getTime())) throw new Error('id, items and a valid date are required');
+      const queue = await this.loadQueue();
+      queue.push({ ...sale, id: String(sale.id), date: date.toISOString() });
+      await this.saveQueue(queue);
+      void this.flush();
+    } catch (e) {
+      this.log(`sale ${sale?.id} was not recorded: ${(e as Error).message}`);
+    }
+  }
+
+  /** Sends queued sales. Safe to call at any time; never throws. */
+  flush(): Promise<void> {
+    return (this.flushing ??= this.drain()
+      .catch((e: Error) => this.log(`sales are waiting to be sent: ${e.message}`))
+      .finally(() => (this.flushing = undefined)));
+  }
+
+  private async drain(): Promise<void> {
+    const queue = await this.loadQueue();
+    while (queue.length) {
+      const sale = queue[0];
+      const products = sale.items.filter((i) => i.name).map((i) => ({ id: i.productId, name: i.name, price: i.price, cost: i.cost }));
+      try {
+        await this.send({ products, orders: [{ ...sale, items: sale.items.map(({ name, ...item }) => item) }] });
+      } catch (e) {
+        // Data the server can never accept is dropped so it does not block the sales behind it.
+        if (!(e as Error).message.endsWith('HTTP 422')) throw e;
+        this.log(`sale ${sale.id} was rejected as invalid and dropped`);
+      }
+      queue.shift();
+      await this.saveQueue(queue);
+    }
+  }
+
+  private loadQueue(): Promise<Sale[]> {
+    return (this.queue ??= (this.config.queueFile ? readFile(this.config.queueFile, 'utf8') : Promise.reject()).then(
+      (text) => JSON.parse(text) as Sale[],
+      () => [],
+    ));
+  }
+
+  private saveQueue(queue: Sale[]): Promise<void> {
+    const file = this.config.queueFile;
+    if (!file) return Promise.resolve();
+    // One write at a time, swapped in whole, so a crash cannot leave a half-written file.
+    return (this.saving = this.saving.catch(() => {}).then(async () => {
+      await writeFile(`${file}.tmp`, JSON.stringify(queue));
+      await rename(`${file}.tmp`, file);
+    }));
   }
 
   stop(): void {
@@ -101,7 +177,7 @@ export class Analytics {
 
   /** Reads and maps the first page of each source and checks the API key. Sends none of the client's data. */
   async check(): Promise<{ products: Row[]; orders: Row[] }> {
-    const { orders, products } = this.config.sources;
+    const { orders, products } = this.sources();
     await this.send({});
     return {
       products: await this.page('products', products, 1, undefined, (row) => this.product(row, products.map)),
@@ -112,7 +188,7 @@ export class Analytics {
   private async doSync(): Promise<SyncResult> {
     const startedAt = new Date();
     const since = await this.readState();
-    const { orders, products } = this.config.sources;
+    const { orders, products } = this.sources();
     // Products first and in full: orders take their unit cost from them.
     const productCount = await this.transfer('products', products, undefined, (row) => this.product(row, products.map));
     const orderCount = await this.transfer('orders', orders, since, (row) => this.order(row, orders.map));
@@ -148,6 +224,11 @@ export class Analytics {
         cost: optionalNumber(get(item, map.item.cost), 'cost'),
       })),
     };
+  }
+
+  private sources() {
+    if (!this.config.sources) throw new Error('analytics-sdk: no "sources" configured');
+    return this.config.sources;
   }
 
   private async send(body: Record<string, Row[]>): Promise<void> {

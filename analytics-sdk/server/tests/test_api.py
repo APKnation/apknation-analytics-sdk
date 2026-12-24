@@ -77,10 +77,10 @@ class ApiTest(unittest.TestCase):
         codes = [browser.post("/v1/auth/login", json=body).status_code for _ in range(6)]
         self.assertEqual(codes[-1], 429)
 
-    def upload(self, kind, content, mapping, name="data.csv", headers=None):
+    def upload(self, kind, content, mapping, name="data.csv", headers=None, decimal="."):
         return self.client.post(
             "/v1/import", headers=headers or self.auth, files={"file": (name, content)},
-            data={"kind": kind, "mapping": json.dumps(mapping)},
+            data={"kind": kind, "mapping": json.dumps(mapping), "decimal": decimal, "lang": "sw"},
         )
 
     SALES = {"date": "Tarehe", "product": "Bidhaa", "quantity": "Idadi", "total": "Jumla"}
@@ -119,6 +119,21 @@ class ApiTest(unittest.TestCase):
         browser.post("/v1/auth/login", json={"email": "imp@example.com", "password": "correct-horse-1"})
         response = browser.post("/v1/import/preview", headers={"Origin": "https://evil.example"}, files={"file": ("a.csv", "a\n1\n")})
         self.assertEqual(response.status_code, 403)
+
+    def test_european_numbers(self):
+        sales = "Tarehe;Bidhaa;Idadi;Jumla\n25/12/2026;Rice;2;\u20ac 1.200,50\n"
+        self.assertEqual(self.upload("sales", sales, self.SALES, decimal=",").status_code, 200)
+        self.assertEqual(self.report()["totals"]["revenue"], 1200.5)
+
+    def test_signup_then_new_key(self):
+        browser = TestClient(app)
+        body = {"business": "New Shop", "email": "new@example.com", "password": "correct-horse-1"}
+        self.assertEqual(browser.post("/v1/auth/register", json=body).status_code, 201)
+        self.assertEqual(browser.post("/v1/auth/register", json=body).status_code, 409)
+        first = browser.post("/v1/keys").json()["apiKey"]
+        second = browser.post("/v1/keys").json()["apiKey"]
+        codes = [self.client.post("/v1/ingest", json={}, headers={"Authorization": f"Bearer {k}"}).status_code for k in (first, second)]
+        self.assertEqual(codes, [401, 200])
 
 
 if __name__ == "__main__":

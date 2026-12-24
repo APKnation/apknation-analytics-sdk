@@ -25,6 +25,16 @@ Signed in, open "Pakia data". First row = column names; .xlsx (first sheet) or .
 - A comma in a number is a thousands separator. Old .xls files: save as .xlsx first.
 - Upload products with buying cost (before or after sales) to get profit.
 
+## Three ways to connect
+1. File upload (no code). 2. SDK pulls your REST API. 3. Your code records each sale:
+   Node `analytics.recordSale(sale)`, Python `clients/python/analytics_client.py`, or `POST /v1/ingest` from any language.
+
+Anyone can create an account on the sign-in page (set `ALLOW_SIGNUP=false` to close it) and get an API key on "Connect".
+Email addresses are not verified yet.
+
+## Deploy (Docker)
+    DOMAIN=analytics.example.com docker compose up -d
+
 ## Try it
     cd sdk && npm install                   # also builds
     cd .. && ANALYTICS_KEY=ak_... node examples/demo-shop.cjs

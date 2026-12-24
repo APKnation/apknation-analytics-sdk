@@ -55,9 +55,9 @@ def upload(file: UploadFile) -> tuple[str, bytes]:
 
 
 @app.post("/v1/import/preview")
-def import_preview(file: UploadFile = File(), tenant: int = Depends(editor)) -> dict:
+def import_preview(file: UploadFile = File(), lang: Literal["en", "sw"] = Form(default="en"), tenant: int = Depends(editor)) -> dict:
     try:
-        return imports.preview(*upload(file))
+        return imports.preview(*upload(file), lang)
     except imports.ImportFailed as error:
         raise HTTPException(422, {"errors": error.errors}) from None
 
@@ -69,6 +69,8 @@ def import_file(
     mapping: str = Form(max_length=5000),
     date_order: Literal["dmy", "mdy"] = Form(default="dmy"),
     tz: str = Form(default="Africa/Nairobi"),
+    decimal: Literal[".", ","] = Form(default="."),
+    lang: Literal["en", "sw"] = Form(default="en"),
     tenant: int = Depends(editor),
 ) -> dict:
     try:
@@ -80,9 +82,30 @@ def import_file(
         raise HTTPException(422, "Invalid request") from None
     try:
         with db.connect() as con:
-            return imports.run(con, tenant, kind, *upload(file), columns, date_order, zone)
+            return imports.run(con, tenant, kind, *upload(file), columns, date_order, zone, decimal, lang)
     except imports.ImportFailed as error:
         raise HTTPException(422, {"errors": error.errors}) from None
+
+
+class Register(BaseModel):
+    business: str = Field(min_length=2, max_length=100)
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
+@app.post("/v1/auth/register", status_code=201)
+def register(body: Register, request: Request, response: Response) -> dict:
+    ip = request.client.host if request.client else ""
+    auth.register(body.business, body.email, body.password, ip)
+    return login(Login(email=body.email, password=body.password), request, response)
+
+
+@app.post("/v1/keys")
+def new_key(tenant: int = Depends(editor), authorization: str = Header(default="")) -> dict:
+    """Replaces the API key. The new one is shown once; the old one stops working."""
+    if authorization:
+        raise HTTPException(403, "Sign in on the dashboard to change the key")
+    return {"apiKey": db.rotate_key(tenant)}
 
 
 class Login(BaseModel):

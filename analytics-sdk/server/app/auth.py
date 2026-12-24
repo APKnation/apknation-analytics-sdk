@@ -1,6 +1,7 @@
 """Dashboard sign-in: scrypt password hashes and server-side sessions."""
 import hashlib
 import hmac
+import os
 import secrets
 import time
 
@@ -14,6 +15,7 @@ MAX_SECONDS = 12 * 60 * 60
 MAX_FAILURES, LOCK_SECONDS = 5, 15 * 60
 # In memory: resets on restart and is per process. Use a shared store when running several.
 _failures: dict[str, list[float]] = {}
+_signups: dict[str, list[float]] = {}
 
 
 def _hash(password: str, salt: bytes) -> str:
@@ -46,6 +48,27 @@ def create_user(email: str, password: str, api_key: str) -> None:
             raise ValueError("That email belongs to another client")
         con.execute("INSERT OR REPLACE INTO users VALUES (?, ?, ?)", (email, tenant[0], _hash(password, secrets.token_bytes(16))))
         con.execute("DELETE FROM sessions WHERE email = ?", (email,))
+
+
+def register(business: str, email: str, password: str, ip: str) -> None:
+    """Self-service sign-up: a new, empty, isolated account. Email ownership is not verified."""
+    if os.environ.get("ALLOW_SIGNUP", "true").lower() != "true":
+        raise HTTPException(403, "Sign-up is closed")
+    now = time.time()
+    recent = [t for t in _signups.get(ip, []) if now - t < 3600]
+    if len(recent) >= 5:
+        raise HTTPException(429, "Too many sign-ups. Try again later.")
+    email = email.strip().lower()
+    if "@" not in email or len(password) < 10 or len(business.strip()) < 2:
+        raise HTTPException(422, "Enter a business name, a valid email and 10+ character password")
+    with db.connect() as con:
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+            raise HTTPException(409, "That email is already registered")
+        tenant = con.execute("INSERT INTO tenants (name, key_hash) VALUES (?, ?)",
+                             (business.strip(), db.hash_key(secrets.token_urlsafe(32)))).lastrowid
+        con.execute("INSERT INTO users VALUES (?, ?, ?)", (email, tenant, _hash(password, secrets.token_bytes(16))))
+    _signups[ip] = [*recent, now]
 
 
 def login(email: str, password: str, ip: str) -> str:

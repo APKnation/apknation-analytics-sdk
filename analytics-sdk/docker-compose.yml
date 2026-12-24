@@ -1,0 +1,17 @@
+# DOMAIN=analytics.example.com docker compose up -d     (HTTPS certificate is automatic)
+services:
+  server:
+    build: ./server
+    restart: unless-stopped
+    environment:
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
+    volumes: [data:/data]
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to server:8000
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+volumes:
+  data:
+  caddy:

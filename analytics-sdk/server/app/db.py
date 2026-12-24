@@ -31,6 +31,7 @@ def connect():
     """One transaction per block: commits on success, rolls back on error."""
     con = sqlite3.connect(os.environ.get("ANALYTICS_DB", "analytics.db"), timeout=30)
     try:
+        con.execute("PRAGMA journal_mode=WAL")  # readers are not blocked while data arrives
         con.executescript(SCHEMA)
         with con:
             yield con
@@ -46,6 +47,13 @@ def create_tenant(name: str) -> str:
     key = "ak_" + secrets.token_urlsafe(32)
     with connect() as con:
         con.execute("INSERT INTO tenants (name, key_hash) VALUES (?, ?)", (name, hash_key(key)))
+    return key
+
+
+def rotate_key(tenant: int) -> str:
+    key = "ak_" + secrets.token_urlsafe(32)
+    with connect() as con:
+        con.execute("UPDATE tenants SET key_hash = ? WHERE id = ?", (hash_key(key), tenant))
     return key
 
 
