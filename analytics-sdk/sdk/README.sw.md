@@ -3,7 +3,7 @@
 Uchambuzi wa mauzo na website kwa biashara yoyote: bidhaa zinazouzika na zisizouzika, faida na hasara
 kwa kila bidhaa, wageni na utabiri wa siku 14.
 
-Bure kwa miezi 2 tangu utume data ya kwanza; baada ya hapo huduma inalipiwa.
+Bure kwa miezi 2 tangu utume data ya kwanza; baada ya hapo huduma inasimama hadi ulipe (error `HTTP 402`). Mauzo ambayo hayajatumwa yanasubiri kwenye queue.
 
 [Read in English](README.md)
 

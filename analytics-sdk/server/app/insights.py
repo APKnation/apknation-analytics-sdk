@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from . import db, reports
+from . import billing, db, reports
 
 EVENTS = ("pageview", "product_view", "add_to_cart")
 MIN_HISTORY_DAYS, HORIZON = 28, 14
@@ -61,6 +61,7 @@ def collect(body: bytes, ip: str, agent: str) -> None:
         row = con.execute("SELECT tenant_id FROM sites WHERE site_key = ?", (key,)).fetchone()
         if not row:
             raise HTTPException(401, "Unknown site key")
+        billing.require(con, row[0])
         # A random salt per day, then discarded: visitors cannot be followed across days.
         con.execute("DELETE FROM salts WHERE day < ?", (today,))
         con.execute("INSERT OR IGNORE INTO salts VALUES (?, ?)", (today, secrets.token_hex(16)))

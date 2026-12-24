@@ -30,6 +30,7 @@ async function api(path, body) {
 }
 
 function signedOut(message = '') {
+  paymentDue = false;
   $('paywall').close();
   $('billing-banner').hidden = true;
   $('app').hidden = true;
@@ -47,11 +48,17 @@ function signedIn(email) {
   checkBilling();
 }
 
-// A reminder only: reports stay available after the trial.
+// The server refuses an unpaid account; this dialog tells the owner why.
+$('pay-signout').addEventListener('click', () => $('logout').click());
+// Browsers let a repeated Escape close a dialog, so it is reopened while payment is due.
+let paymentDue = false;
+$('paywall').addEventListener('cancel', (event) => event.preventDefault());
+$('paywall').addEventListener('close', () => paymentDue && !$('paywall').open && $('paywall').showModal());
+
 async function checkBilling() {
   try {
     const bill = await api('/v1/account/billing');
-    const expired = bill.status === 'expired';
+    const expired = (paymentDue = bill.status === 'expired');
     const ending = !expired && bill.status !== 'not_started' && bill.daysLeft <= 7;
     $('billing-banner').hidden = !expired && !ending;
     $('billing-banner').textContent = expired ? t('payBanner', bill.email, bill.phone) : ending ? t('endingSoon', bill.daysLeft) : '';
@@ -59,7 +66,8 @@ async function checkBilling() {
     $('pay-email').href = `mailto:${bill.email}`;
     $('pay-phone').textContent = bill.phone;
     $('pay-phone').href = `tel:${bill.phone}`;
-    if (expired && !$('paywall').open) $('paywall').showModal();
+    if (!expired) $('paywall').close();
+    else if (!$('paywall').open) $('paywall').showModal();
   } catch {
     // The reports matter more than the reminder.
   }

@@ -50,12 +50,31 @@ def editor(request: Request, tenant: int = Depends(viewer)) -> int:
     return tenant
 
 
+def _paid(tenant: int) -> int:
+    with db.connect() as con:
+        billing.require(con, tenant)
+    return tenant
+
+
+# Sign-in, billing status and keys stay open, so an unpaid business can still see how to pay.
+def paid_key(tenant: int = Depends(tenant_id)) -> int:
+    return _paid(tenant)
+
+
+def paid_viewer(tenant: int = Depends(viewer)) -> int:
+    return _paid(tenant)
+
+
+def paid_editor(tenant: int = Depends(editor)) -> int:
+    return _paid(tenant)
+
+
 def upload(file: UploadFile) -> tuple[str, bytes]:
     return file.filename or "", file.file.read(imports.MAX_BYTES + 1)
 
 
 @app.post("/v1/import/preview")
-def import_preview(file: UploadFile = File(), lang: Literal["en", "sw"] = Form(default="en"), tenant: int = Depends(editor)) -> dict:
+def import_preview(file: UploadFile = File(), lang: Literal["en", "sw"] = Form(default="en"), tenant: int = Depends(paid_editor)) -> dict:
     try:
         return imports.preview(*upload(file), lang)
     except imports.ImportFailed as error:
@@ -71,7 +90,7 @@ def import_file(
     tz: str = Form(default="Africa/Nairobi"),
     decimal: Literal[".", ","] = Form(default="."),
     lang: Literal["en", "sw"] = Form(default="en"),
-    tenant: int = Depends(editor),
+    tenant: int = Depends(paid_editor),
 ) -> dict:
     try:
         zone = ZoneInfo(tz)
@@ -135,7 +154,7 @@ def me(session: str = Cookie(default="", alias=auth.COOKIE)) -> dict:
 
 
 @app.post("/v1/ingest")
-def ingest(batch: Batch, tenant: int = Depends(tenant_id)) -> dict:
+def ingest(batch: Batch, tenant: int = Depends(paid_key)) -> dict:
     """Idempotent: sending the same records again replaces them."""
     with db.connect() as con:
         store.save(con, tenant, batch.products, batch.orders)
@@ -160,33 +179,33 @@ def period(
 
 @app.get("/v1/reports/summary")
 def report_summary(
-    tenant: int = Depends(viewer), span: tuple = Depends(period), top: int = Query(default=10, ge=1, le=100)
+    tenant: int = Depends(paid_viewer), span: tuple = Depends(period), top: int = Query(default=10, ge=1, le=100)
 ) -> dict:
     with db.connect() as con:
         return reports.summary(con, tenant, *span, top)
 
 
 @app.get("/v1/reports/visitors")
-def report_visitors(tenant: int = Depends(viewer), span: tuple = Depends(period)) -> dict:
+def report_visitors(tenant: int = Depends(paid_viewer), span: tuple = Depends(period)) -> dict:
     with db.connect() as con:
         return insights.visitors(con, tenant, *span)
 
 
 @app.get("/v1/reports/insights")
-def report_insights(tenant: int = Depends(viewer), span: tuple = Depends(period)) -> dict:
+def report_insights(tenant: int = Depends(paid_viewer), span: tuple = Depends(period)) -> dict:
     with db.connect() as con:
         return {"findings": insights.findings(con, tenant, *span), "ai": insights.ai_enabled()}
 
 
 @app.get("/v1/reports/forecast")
-def report_forecast(tenant: int = Depends(viewer), span: tuple = Depends(period)) -> dict:
+def report_forecast(tenant: int = Depends(paid_viewer), span: tuple = Depends(period)) -> dict:
     with db.connect() as con:
         return insights.forecast(con, tenant, span[2])
 
 
 @app.post("/v1/reports/ai")
 def report_ai(
-    tenant: int = Depends(editor),
+    tenant: int = Depends(paid_editor),
     span: tuple = Depends(period),
     lang: Literal["en", "sw"] = "en",
     question: str | None = Body(default=None, embed=True, max_length=500),

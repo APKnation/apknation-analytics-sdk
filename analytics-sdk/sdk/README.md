@@ -3,7 +3,7 @@
 Sales and website analytics for any business: best and slow sellers, profit and loss per product,
 visitors and a 14-day forecast.
 
-Free for 2 months from the first data you send; after that the service is paid.
+Free for 2 months from the first data you send; after that the service stops until you pay (errors show `HTTP 402`). Unsent sales wait in the queue.
 
 [Soma kwa Kiswahili](README.sw.md)
 

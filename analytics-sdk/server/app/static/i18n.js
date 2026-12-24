@@ -112,9 +112,8 @@ const STRINGS = {
   "question": "Your question (leave empty for a general review)",
   "assistant": "AI assistant",
   "aiOff": "AI is not switched on. Set it in the server .env file, then restart the server.",
-  "payTitle": "Your free period has ended",
-  "payText": "You have used the service free for two months. To continue, please pay. Contact us:",
-  "later": "Later",
+  "payTitle": "Your time has ended",
+  "payText": "The service is stopped until you pay. Your data is safe. Contact us:",
   "payBanner": "Payment is due. Contact {0} or {1}.",
   "endingSoon": "Your access ends in {0} days."
  },
@@ -230,9 +229,8 @@ const STRINGS = {
   "question": "Swali lako (acha wazi kwa uchambuzi wa jumla)",
   "assistant": "Msaidizi wa AI",
   "aiOff": "AI haijawashwa. Iweke kwenye file la .env la server, kisha washa server upya.",
-  "payTitle": "Muda wako wa bure umeisha",
-  "payText": "Umetumia huduma bure kwa miezi miwili. Ili kuendelea, tafadhali lipia. Wasiliana nasi:",
-  "later": "Baadaye",
+  "payTitle": "Muda wako umeisha",
+  "payText": "Huduma imesimamishwa hadi ulipe. Data yako iko salama. Wasiliana nasi:",
   "payBanner": "Malipo yanahitajika. Wasiliana na {0} au {1}.",
   "endingSoon": "Muda wako unaisha baada ya siku {0}."
  }

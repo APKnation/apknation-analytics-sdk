@@ -213,6 +213,9 @@ class ApiTest(unittest.TestCase):
         with db.connect() as con:
             con.execute("UPDATE billing SET started_at = '2020-01-01T00:00:00+00:00' WHERE started_at > '2021'")
         self.assertEqual(read()["status"], "expired")
+        for response in (self.client.post("/v1/ingest", json={}, headers=headers),
+                         self.client.get("/v1/reports/summary", headers=headers)):
+            self.assertEqual(response.status_code, 402)
         with db.connect() as con:
             billing.mark_paid(con, "BILL@x.com", 1)
         self.assertEqual((read()["status"], read()["daysLeft"]), ("paid", 30))

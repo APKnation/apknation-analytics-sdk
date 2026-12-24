@@ -68,4 +68,4 @@ Then sign in to see your reports.
 
 ## Pricing
 - **Free for 2 months**, counted from the day you first send data.
-- After that the service is paid. A message in your account tells you how to pay.
+- After that the service stops until you pay. Your account shows how to pay, and your data is kept.

@@ -277,7 +277,7 @@ export class Analytics {
       try {
         const res = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
         if (res.ok) return await res.json();
-        failure = `HTTP ${res.status}`;
+        failure = res.status === 402 ? 'payment required, sign in to your account (HTTP 402)' : `HTTP ${res.status}`;
         // A bad key or bad data will not fix itself.
         if (res.status < 500 && res.status !== 429) attempt = 3;
       } catch (e) {

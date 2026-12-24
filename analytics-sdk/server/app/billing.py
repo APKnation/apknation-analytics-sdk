@@ -1,8 +1,10 @@
-"""Free trial counted from the first data a business sends, then a reminder to pay."""
+"""Free trial counted from the first data a business sends, then the service stops until paid."""
 import math
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
+
+from fastapi import HTTPException
 
 TRIAL_DAYS = int(os.environ.get("TRIAL_DAYS", "60"))
 MONTH = timedelta(days=30)
@@ -39,6 +41,12 @@ def status(con: sqlite3.Connection, tenant: int) -> dict:
         "email": os.environ.get("BILLING_EMAIL", "atanasikafuka@gmail.com"),
         "phone": os.environ.get("BILLING_PHONE", "+255757306134"),
     }
+
+
+def require(con: sqlite3.Connection, tenant: int) -> None:
+    """Refuses with 402 once the free or paid time is over. Stored data is kept."""
+    if status(con, tenant)["status"] == "expired":
+        raise HTTPException(402, "Payment required. Sign in to your account to see how to pay.")
 
 
 def mark_paid(con: sqlite3.Connection, email: str, months: int) -> datetime:
