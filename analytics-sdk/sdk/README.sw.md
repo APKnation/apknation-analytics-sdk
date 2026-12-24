@@ -30,18 +30,18 @@ Ingia, fungua **Pakia data**. Mstari wa kwanza ni majina ya columns; `.xlsx` au 
 3. Hakiki columns na mpangilio wa tarehe kabla ya kupakia.
 
 ## Kusakinisha
-Unahitaji Node.js 18+. Mtoa huduma atakupa `analytics-sdk-0.1.0.tgz`.
+Unahitaji Node.js 18+. Mtoa huduma atakupa `apknation-analytics-sdk-0.1.0.tgz`.
 
 ```bash
-npm install ./analytics-sdk-0.1.0.tgz
+npm install ./apknation-analytics-sdk-0.1.0.tgz
 ```
 
 ## Usawazishaji wa moja kwa moja
 ```bash
-npx analytics-sdk init      # inatengeneza analytics.config.json
+npx apknation-analytics-sdk init      # inatengeneza analytics.config.json
 export ANALYTICS_KEY=ak_... # au ndani ya .env (Node 20.12+)
-npx analytics-sdk check     # inapima key na majina ya fields; haitumi data yako
-npx analytics-sdk start     # iache ikiendelea kwa systemd, pm2 au Docker
+npx apknation-analytics-sdk check     # inapima key na majina ya fields; haitumi data yako
+npx apknation-analytics-sdk start     # iache ikiendelea kwa systemd, pm2 au Docker
 ```
 Kwenye `analytics.config.json` weka `endpoint`, URL zako mbili, na majina ya fields zako kwenye `map`.
 Ukihitaji, tumia `dataPath` (orodha iko wapi), `pageParam` (kurasa), `sinceParam` (zilizobadilika tu)

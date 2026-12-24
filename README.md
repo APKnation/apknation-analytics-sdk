@@ -12,17 +12,23 @@ Connect your website or app and see what your business is really doing.
 ## Get it
 1. Create your account on the analytics website we give you.
 2. Open **Connect** and copy your **API key**. Keep it on your server only.
-3. Get the package file, `analytics-sdk-0.1.0.tgz`.
+3. Get the package file, `apknation-analytics-sdk-0.1.0.tgz`.
 
 No developer? Skip installation: open **Upload data** and upload your Excel or CSV file.
 
 ## Install
-You need Node.js 18 or newer on your server.
+You need Node.js 18 or newer. Run these **inside your own website or app project**, with the package file
+copied there.
 
 ```bash
-npm install ./analytics-sdk-0.1.0.tgz
-npx analytics-sdk init
+npm install ./apknation-analytics-sdk-0.1.0.tgz
+npx apknation-analytics-sdk init
 ```
+
+| Command | What it does |
+|---|---|
+| `npm install ./apknation-analytics-sdk-0.1.0.tgz` | Adds the SDK to your project |
+| `npx apknation-analytics-sdk init` | Creates `analytics.config.json`, the settings file you fill in once |
 
 ## Connect your website or app
 The SDK reads your products and orders from your own API. You only tell it where they are and what your
@@ -54,11 +60,14 @@ On the left is our name; on the right is **your** field name. If your API needs 
 
 ```bash
 export ANALYTICS_KEY=your_key
-npx analytics-sdk check    # tests the connection, sends none of your data
-npx analytics-sdk start    # keeps your reports up to date
+npx apknation-analytics-sdk check    # tests the connection, sends none of your data
+npx apknation-analytics-sdk start    # keeps your reports up to date
 ```
 
-Then sign in to see your reports.
+`check` confirms your key and field names are right. `start` sends your data every 5 minutes; keep it
+running on your server. Then sign in to see your reports.
+
+**Django or Python?** You do not need these commands; use our Python client.
 
 ### Other ways to connect
 - **Node.js / NestJS:** call `recordSale()` after each sale

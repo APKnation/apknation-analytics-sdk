@@ -83,12 +83,12 @@ export class Analytics {
   private saving: Promise<void> = Promise.resolve();
 
   constructor(private readonly config: AnalyticsConfig) {
-    if (!config.apiKey) throw new Error('analytics-sdk: apiKey is required');
+    if (!config.apiKey) throw new Error('apknation-analytics-sdk: apiKey is required');
     const url = new URL(config.endpoint);
     if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
-      throw new Error('analytics-sdk: endpoint must use https');
+      throw new Error('apknation-analytics-sdk: endpoint must use https');
     }
-    this.log = config.logger ?? ((m) => console.log(`[analytics-sdk] ${m}`));
+    this.log = config.logger ?? ((m) => console.log(`[apknation-analytics-sdk] ${m}`));
   }
 
   /** Syncs now and then on every interval. A failed run is logged and retried next time. */
@@ -227,7 +227,7 @@ export class Analytics {
   }
 
   private sources() {
-    if (!this.config.sources) throw new Error('analytics-sdk: no "sources" configured');
+    if (!this.config.sources) throw new Error('apknation-analytics-sdk: no "sources" configured');
     return this.config.sources;
   }
 

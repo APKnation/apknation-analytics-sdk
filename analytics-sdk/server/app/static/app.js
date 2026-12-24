@@ -258,8 +258,8 @@ function snippets() {
     $('tracker').textContent = `<script defer src="${url}/static/track.js" data-key="${siteKey}"></scr` + `ipt>\n\n<div data-product-id="A">…</div>\nanalyticsTrack('add_to_cart', 'A');`;
   }, () => undefined);
   const code = {
-    pull: 'npm install analytics-sdk-0.1.0.tgz\nnpx analytics-sdk init\nnpx analytics-sdk check\nnpx analytics-sdk start',
-    node: `const { Analytics } = require('analytics-sdk');\nconst analytics = new Analytics({\n  apiKey: process.env.ANALYTICS_KEY,\n  endpoint: '${url}',\n  queueFile: '.analytics-queue.json',\n});\nanalytics.start();\n\nanalytics.recordSale({ id: '101', items: [\n  { productId: 'A', name: 'Rice', quantity: 2, price: 800, cost: 650 } ] });`,
+    pull: 'npm install apknation-analytics-sdk-0.1.0.tgz\nnpx apknation-analytics-sdk init\nnpx apknation-analytics-sdk check\nnpx apknation-analytics-sdk start',
+    node: `const { Analytics } = require('apknation-analytics-sdk');\nconst analytics = new Analytics({\n  apiKey: process.env.ANALYTICS_KEY,\n  endpoint: '${url}',\n  queueFile: '.analytics-queue.json',\n});\nanalytics.start();\n\nanalytics.recordSale({ id: '101', items: [\n  { productId: 'A', name: 'Rice', quantity: 2, price: 800, cost: 650 } ] });`,
     python: `from analytics_client import Analytics\n\nanalytics = Analytics("${url}", os.environ["ANALYTICS_KEY"])\nanalytics.record_sale({"id": "101", "items": [\n    {"productId": "A", "name": "Rice", "quantity": 2, "price": 800}]})`,
     http: `curl -X POST ${url}/v1/ingest \\\n  -H "Authorization: Bearer $ANALYTICS_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"orders":[{"id":"101","date":"2026-01-31T10:00:00Z",\n       "items":[{"productId":"A","quantity":2,"price":800}]}]}'`,
   };

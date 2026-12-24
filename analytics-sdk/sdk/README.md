@@ -30,20 +30,20 @@ Sign in, open **Upload data**. The first row holds the column names; `.xlsx` or 
 3. Check the column choices and date order before importing.
 
 ## Install the Node package
-Requires Node.js 18+. Your provider gives you `analytics-sdk-0.1.0.tgz`.
+Requires Node.js 18+. Your provider gives you `apknation-analytics-sdk-0.1.0.tgz`.
 
 ```bash
-npm install ./analytics-sdk-0.1.0.tgz
+npm install ./apknation-analytics-sdk-0.1.0.tgz
 ```
 
 ## Automatic sync (any backend)
 The SDK reads your REST API every few minutes. Only the fields you map are sent.
 
 ```bash
-npx analytics-sdk init      # creates analytics.config.json
+npx apknation-analytics-sdk init      # creates analytics.config.json
 export ANALYTICS_KEY=ak_... # or in .env (Node 20.12+)
-npx analytics-sdk check     # tests key and mapping; sends none of your data
-npx analytics-sdk start     # keep it running with systemd, pm2 or Docker
+npx apknation-analytics-sdk check     # tests key and mapping; sends none of your data
+npx apknation-analytics-sdk start     # keep it running with systemd, pm2 or Docker
 ```
 
 In `analytics.config.json` set `endpoint`, your two URLs and your field names:
@@ -60,7 +60,7 @@ In `analytics.config.json` set `endpoint`, your two URLs and your field names:
 Call `recordSale` after the sale is saved in your database. It never throws, so checkout is not blocked.
 
 ```js
-const { Analytics } = require('analytics-sdk');
+const { Analytics } = require('apknation-analytics-sdk');
 
 const analytics = new Analytics({
   apiKey: process.env.ANALYTICS_KEY,
@@ -77,7 +77,7 @@ await analytics.recordSale({
 
 ### NestJS
 ```ts
-import { AnalyticsModule } from 'analytics-sdk/nestjs';
+import { AnalyticsModule } from 'apknation-analytics-sdk/nestjs';
 
 @Module({
   imports: [AnalyticsModule.forRoot({
@@ -88,7 +88,7 @@ import { AnalyticsModule } from 'analytics-sdk/nestjs';
 })
 export class SalesModule {}
 ```
-Then inject `Analytics` (from `analytics-sdk`) and call `recordSale`.
+Then inject `Analytics` (from `apknation-analytics-sdk`) and call `recordSale`.
 
 ## Python
 Copy `analytics_client.py` (from your provider) into your project. No other packages are needed.

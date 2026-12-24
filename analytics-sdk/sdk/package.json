@@ -1,6 +1,7 @@
 {
-  "name": "analytics-sdk",
+  "name": "apknation-analytics-sdk",
   "version": "0.1.0",
+  "author": "APKnation",
   "type": "commonjs",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -40,6 +41,6 @@
     "@types/node": "^22.0.0"
   },
   "bin": {
-    "analytics-sdk": "dist/cli.js"
+    "apknation-analytics-sdk": "dist/cli.js"
   }
 }

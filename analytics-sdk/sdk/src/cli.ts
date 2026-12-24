@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Analytics, type AnalyticsConfig } from './index';
 
-const USAGE = `Usage: analytics-sdk <command> [config file]
+const USAGE = `Usage: apknation-analytics-sdk <command> [config file]
 
   init    create analytics.config.json
   check   test the API key and field mapping (sends none of your data)
@@ -55,7 +55,7 @@ async function main(): Promise<void> {
   if (command === 'init') {
     // "wx" refuses to overwrite an existing config.
     await writeFile(path, JSON.stringify(TEMPLATE, null, 2) + '\n', { flag: 'wx' });
-    console.log(`Created ${file}. Edit the URLs and field names, set ANALYTICS_KEY, then run: analytics-sdk check`);
+    console.log(`Created ${file}. Edit the URLs and field names, set ANALYTICS_KEY, then run: apknation-analytics-sdk check`);
     return;
   }
   // Node 20.12+ reads .env itself; older versions use the variables already set.
@@ -68,7 +68,7 @@ async function main(): Promise<void> {
       console.log(`\n${kind}: ${rows.length} on the first page. First one as it would be sent:`);
       console.log(rows.length ? JSON.stringify(rows[0], null, 2) : '(none)');
     }
-    console.log('\nAPI key and mapping are OK. Run: analytics-sdk sync');
+    console.log('\nAPI key and mapping are OK. Run: apknation-analytics-sdk sync');
   } else if (command === 'sync') {
     const r = await analytics.sync();
     console.log(`Synced ${r.products} products, ${r.orders} orders`);
@@ -86,7 +86,7 @@ async function main(): Promise<void> {
 
 main().catch((error: Error & { code?: string }) => {
   if (error.code === 'EEXIST') console.error('Config file already exists; it was not changed.');
-  else if (error.code === 'ENOENT') console.error('Config file not found. Run: analytics-sdk init');
+  else if (error.code === 'ENOENT') console.error('Config file not found. Run: apknation-analytics-sdk init');
   else if (error.message.endsWith('HTTP 401')) console.error(`${error.message}\nThe API key was rejected. Check ANALYTICS_KEY.`);
   else console.error(`Error: ${error.message}`);
   process.exitCode = 1;
