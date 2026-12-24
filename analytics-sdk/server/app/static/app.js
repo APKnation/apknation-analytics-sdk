@@ -59,7 +59,16 @@ async function load() {
   try {
     const query = new URLSearchParams({ from: range.from.value, to: range.to.value, tz: zone });
     const report = await api(`/v1/reports/summary?${query}`);
-    if (request === latest) render(report);
+    if (request !== latest) return;
+    render(report);
+    $('ai-text').textContent = '';
+    // Each extra section loads on its own, so one failure does not blank the report.
+    for (const [path, draw] of [['visitors', drawVisitors], ['insights', drawFindings], ['forecast', drawForecast]]) {
+      api(`/v1/reports/${path}?${query}`).then(
+        (data) => request === latest && draw(data),
+        (err) => request === latest && ($('error').textContent = err.message),
+      );
+    }
   } catch (err) {
     if (err.status === 401) return signedOut(t('expired'));
     if (request === latest) $('error').textContent = err.message;
@@ -104,6 +113,66 @@ function chart(period, daily) {
     return bar;
   }));
 }
+
+function simple(target, headers, rows) {
+  if (!rows.length) return target.replaceChildren(el('p', t('noData'), 'muted'));
+  const node = el('table');
+  const head = node.createTHead().insertRow();
+  headers.forEach((h) => head.append(el('th', h)));
+  const body = node.createTBody();
+  rows.forEach((r) => body.insertRow().append(...r.map((v) => el('td', v))));
+  const wrap = el('div', undefined, 'table-wrap');
+  wrap.append(node);
+  target.replaceChildren(wrap);
+}
+
+function drawVisitors(v) {
+  $('traffic').textContent = t('traffic', show(v.visitors), show(v.pageviews), show(v.addToCart));
+  simple($('topPages'), [t('page'), t('views')], v.topPages.map((p) => [p.path, show(p.count)]));
+  simple($('referrers'), [t('site'), t('views')], v.referrers.map((r) => [r.site, show(r.count)]));
+  simple($('viewedProducts'), [t('product'), t('views'), t('sold')], v.viewedProducts.map((p) => [p.name, show(p.views), show(p.sold)]));
+}
+
+function drawFindings({ findings, ai }) {
+  const items = findings.map((f) => el('li', t(`x_${f.code}`, ...f.args)));
+  $('findings').replaceChildren(...(items.length ? items : [el('li', t('noFindings'))]));
+  $('ask-ai').hidden = $('ai-note').hidden = $('question-field').hidden = !ai;
+  $('ai-off').hidden = ai;
+}
+
+function drawForecast(f) {
+  const max = Math.max(...f.days.map((d) => d.expected), 1);
+  const total = f.days.reduce((sum, d) => sum + d.expected, 0);
+  const note = f.ready ? t('forecastTotal', cash(total)) : t('forecastWait', f.needDays, f.haveDays);
+  $('forecast-note').textContent = note;
+  $('forecast-chart').hidden = !f.ready;
+  $('forecast-chart').replaceChildren(...f.days.map((d) => {
+    const bar = el('div', undefined, 'bar');
+    const label = t('forecastDay', d.date, cash(d.expected), cash(d.low), cash(d.high));
+    bar.style.height = `${(d.expected / max) * 100}%`;
+    bar.tabIndex = 0;
+    bar.setAttribute('aria-label', label);
+    bar.onmouseenter = bar.onfocus = () => ($('forecast-note').textContent = label);
+    bar.onmouseleave = bar.onblur = () => ($('forecast-note').textContent = note);
+    return bar;
+  }));
+}
+
+$('ask-ai').addEventListener('click', async () => {
+  const button = $('ask-ai');
+  button.disabled = true;
+  $('ai-text').textContent = t('thinking');
+  const request = latest;
+  try {
+    const query = new URLSearchParams({ from: range.from.value, to: range.to.value, tz: zone, lang });
+    const { text } = await api(`/v1/reports/ai?${query}`, { question: $('question').value.trim() || null });
+    if (request === latest) $('ai-text').textContent = text;
+  } catch (err) {
+    $('ai-text').textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
 
 function table(target, rows) {
   if (!rows.length) return target.replaceChildren(el('p', t('noData'), 'muted'));
@@ -156,6 +225,9 @@ $('login-form').addEventListener('submit', async (event) => {
 
 function snippets() {
   const url = location.origin;
+  api('/v1/site').then(({ siteKey }) => {
+    $('tracker').textContent = `<script defer src="${url}/static/track.js" data-key="${siteKey}"></scr` + `ipt>\n\n<div data-product-id="A">…</div>\nanalyticsTrack('add_to_cart', 'A');`;
+  }, () => undefined);
   const code = {
     pull: 'npm install analytics-sdk-0.1.0.tgz\nnpx analytics-sdk init\nnpx analytics-sdk check\nnpx analytics-sdk start',
     node: `const { Analytics } = require('analytics-sdk');\nconst analytics = new Analytics({\n  apiKey: process.env.ANALYTICS_KEY,\n  endpoint: '${url}',\n  queueFile: '.analytics-queue.json',\n});\nanalytics.start();\n\nanalytics.recordSale({ id: '101', items: [\n  { productId: 'A', name: 'Rice', quantity: 2, price: 800, cost: 650 } ] });`,
@@ -194,7 +266,6 @@ document.querySelectorAll('.lang').forEach((s) => s.addEventListener('change', (
 document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => view(b.dataset.go)));
 setLanguage(lang);
 mode(false);
-snippets();
 $('logout').addEventListener('click', async () => {
   await api('/v1/auth/logout', {}).catch(() => undefined);
   signedOut();
@@ -218,6 +289,7 @@ function view(name) {
   $('reports').hidden = name !== 'reports';
   $('upload').hidden = name !== 'upload';
   $('connect').hidden = name !== 'connect';
+  if (name === 'connect') snippets();
   document.querySelectorAll('[data-view]').forEach((b) => (b.dataset.view === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 }
 

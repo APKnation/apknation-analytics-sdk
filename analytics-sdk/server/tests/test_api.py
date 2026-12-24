@@ -3,13 +3,16 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime
+from unittest import mock
+from datetime import datetime, timedelta, timezone
+
+os.environ["ANALYTICS_ENV_FILE"] = ""  # never read a real .env in tests
 
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
 os.environ["ANALYTICS_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
-from app import auth, db  # noqa: E402
+from app import auth, db, insights  # noqa: E402
 from app.main import app  # noqa: E402
 
 DAY = "2026-12-24T22:30:00Z"  # 25 December in Nairobi
@@ -134,6 +137,70 @@ class ApiTest(unittest.TestCase):
         second = browser.post("/v1/keys").json()["apiKey"]
         codes = [self.client.post("/v1/ingest", json={}, headers={"Authorization": f"Bearer {k}"}).status_code for k in (first, second)]
         self.assertEqual(codes, [401, 200])
+
+    def test_visitors_without_cookies_or_query_strings(self):
+        key = self.client.get("/v1/site", headers=self.auth).json()["siteKey"]
+        for kind, path in (("pageview", "/p?email=a@b.com"), ("product_view", "/p")):
+            body = json.dumps({"key": key, "type": kind, "path": path, "productId": "A"})
+            self.assertEqual(self.client.post("/v1/collect", content=body).status_code, 204)
+        report = self.client.get("/v1/reports/visitors", headers=self.auth).json()
+        self.assertEqual((report["visitors"], report["topPages"]), (1, [{"path": "/p", "count": 1}]))
+        self.assertEqual(self.client.post("/v1/ingest", json={}, headers={"Authorization": f"Bearer {key}"}).status_code, 401)
+
+    def test_forecast_needs_history_then_predicts(self):
+        self.assertFalse(self.client.get("/v1/reports/forecast", headers=self.auth).json()["ready"])
+        now = datetime.now(timezone.utc)
+        self.send({"orders": [{"id": str(i), "date": (now - timedelta(days=i)).isoformat(),
+                               "items": [{"productId": "A", "quantity": 1, "price": 100 + i % 7}]} for i in range(1, 60)]})
+        forecast = self.client.get("/v1/reports/forecast", headers=self.auth).json()
+        self.assertEqual(len(forecast["days"]), 14)
+        self.assertTrue(80 < forecast["days"][0]["expected"] < 130)
+
+    def test_ai_is_off_without_a_key(self):
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        os.environ.pop("OLLAMA_MODEL", None)
+        os.environ.pop("AI_MODEL", None)
+        self.assertEqual(self.client.post("/v1/reports/ai", headers=self.auth).status_code, 503)
+
+    def test_ai_uses_a_local_ollama_without_a_key(self):
+        seen = {}
+
+        def fake(url, payload, headers, timeout):
+            seen.update(url=url, headers=headers, model=payload["model"])
+            self.assertIn("Soap?", payload["messages"][1]["content"])
+            return {"message": {"content": " Sawa. "}}
+
+        with mock.patch.dict(os.environ, {"OLLAMA_MODEL": "qwen3.5:4b"}, clear=False), mock.patch.object(insights, "_post", fake):
+            os.environ.pop("OLLAMA_API_KEY", None)
+            os.environ.pop("OLLAMA_URL", None)
+            self.assertEqual(insights.explain(999, {}, "sw", "Soap?"), "Sawa.")
+        self.assertEqual(seen, {"url": "http://localhost:11434/api/chat", "headers": {}, "model": "qwen3.5:4b"})
+
+    def test_ai_openai_compatible_strips_thinking(self):
+        def fake(url, payload, headers, timeout):
+            self.assertEqual((url, headers), ("https://api.groq.com/openai/v1/chat/completions", {"Authorization": "Bearer k"}))
+            return {"choices": [{"message": {"content": "<think>hmm</think> Sawa."}}]}
+
+        env = {"AI_MODEL": "m", "AI_API_KEY": "k", "OLLAMA_MODEL": "ignored"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(insights, "_post", fake):
+            os.environ.pop("AI_BASE_URL", None)
+            self.assertEqual(insights.explain(998, {}, "en"), "Sawa.")
+
+    def test_ai_gets_findings_as_sentences(self):
+        def fake(url, payload, headers, timeout):
+            self.assertIn("Sales revenue rose 11%", payload["messages"][1]["content"])
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+        with mock.patch.dict(os.environ, {"AI_MODEL": "m"}), mock.patch.object(insights, "_post", fake):
+            insights.explain(997, {"findings": [{"code": "up", "args": [11]}]}, "sw")
+
+    def test_import_rejects_one_column_used_twice(self):
+        mapping = {"date": "d", "product": "q", "quantity": "q", "price": "p"}
+        response = self.client.post(
+            "/v1/import", files={"file": ("a.csv", b"d,q,p\n01/12/2026,2,10\n")},
+            data={"kind": "sales", "mapping": json.dumps(mapping)}, headers=self.auth)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("more than once", response.text)
 
 
 if __name__ == "__main__":

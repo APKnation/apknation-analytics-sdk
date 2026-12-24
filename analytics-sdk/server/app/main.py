@@ -5,12 +5,12 @@ from urllib.parse import urlsplit
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Body, Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, db, imports, reports
+from . import auth, db, imports, insights, reports
 from . import store
 from .store import Order, Product
 
@@ -142,24 +142,79 @@ def ingest(batch: Batch, tenant: int = Depends(tenant_id)) -> dict:
     return {"products": len(batch.products), "orders": len(batch.orders)}
 
 
-@app.get("/v1/reports/summary")
-def report_summary(
-    tenant: int = Depends(viewer),
+def period(
     start: date | None = Query(default=None, alias="from"),
     end: date | None = Query(default=None, alias="to"),
     tz: str = "Africa/Nairobi",
-    top: int = Query(default=10, ge=1, le=100),
-) -> dict:
+) -> tuple[date, date, str]:
     try:
         zone = ZoneInfo(tz)
     except (ZoneInfoNotFoundError, ValueError):
         raise HTTPException(422, "Unknown time zone") from None
     end = end or datetime.now(zone).date()
     start = start or end - timedelta(days=29)
-    if start > end:
-        raise HTTPException(422, "'from' must not be after 'to'")
+    if start > end or (end - start).days > 1100:
+        raise HTTPException(422, "Invalid date range")
+    return start, end, tz
+
+
+@app.get("/v1/reports/summary")
+def report_summary(
+    tenant: int = Depends(viewer), span: tuple = Depends(period), top: int = Query(default=10, ge=1, le=100)
+) -> dict:
     with db.connect() as con:
-        return reports.summary(con, tenant, start, end, tz, top)
+        return reports.summary(con, tenant, *span, top)
+
+
+@app.get("/v1/reports/visitors")
+def report_visitors(tenant: int = Depends(viewer), span: tuple = Depends(period)) -> dict:
+    with db.connect() as con:
+        return insights.visitors(con, tenant, *span)
+
+
+@app.get("/v1/reports/insights")
+def report_insights(tenant: int = Depends(viewer), span: tuple = Depends(period)) -> dict:
+    with db.connect() as con:
+        return {"findings": insights.findings(con, tenant, *span), "ai": insights.ai_enabled()}
+
+
+@app.get("/v1/reports/forecast")
+def report_forecast(tenant: int = Depends(viewer), span: tuple = Depends(period)) -> dict:
+    with db.connect() as con:
+        return insights.forecast(con, tenant, span[2])
+
+
+@app.post("/v1/reports/ai")
+def report_ai(
+    tenant: int = Depends(editor),
+    span: tuple = Depends(period),
+    lang: Literal["en", "sw"] = "en",
+    question: str | None = Body(default=None, embed=True, max_length=500),
+) -> dict:
+    with db.connect() as con:
+        data = reports.summary(con, tenant, *span, top=10)
+        data.pop("daily")
+        data["unsold"] = data["unsold"][:20]
+        data["findings"] = insights.findings(con, tenant, *span)
+        seen = insights.visitors(con, tenant, *span)
+        data["website"] = {k: seen[k] for k in ("visitors", "pageviews", "addToCart", "viewedProducts")}
+    return {"text": insights.explain(tenant, data, lang, question)}
+
+
+@app.post("/v1/collect", status_code=204)
+async def collect(request: Request) -> None:
+    """Public: the site key only allows adding visit events."""
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > 4096:
+            raise HTTPException(413, "Event too large")
+    insights.collect(bytes(body), request.client.host if request.client else "", request.headers.get("user-agent", ""))
+
+
+@app.get("/v1/site")
+def site(tenant: int = Depends(viewer)) -> dict:
+    return {"siteKey": insights.site_key(tenant)}
 
 
 STATIC = Path(__file__).parent / "static"

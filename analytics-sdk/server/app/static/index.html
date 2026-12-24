@@ -42,6 +42,7 @@
         <button type="button" class="primary" id="new-key" data-i18n="newKey"></button>
         <pre id="key" hidden></pre>
       </section>
+      <section class="panel"><h2 data-i18n="tracker"></h2><p data-i18n="trackerHelp"></p><pre id="tracker"></pre></section>
       <div class="grid">
         <section class="panel"><h2 data-i18n="wayUpload"></h2><p data-i18n="wayUploadHelp"></p><button type="button" data-go="upload" data-i18n="upload"></button></section>
         <section class="panel"><h2 data-i18n="wayPull"></h2><p data-i18n="wayPullHelp"></p><pre data-code="pull"></pre></section>
@@ -102,6 +103,20 @@
       </div>
       <p class="error" id="error" role="alert"></p>
 
+      <section class="panel">
+        <h2 data-i18n="findings"></h2>
+        <ul id="findings"></ul>
+      </section>
+
+      <section class="panel" id="assistant" aria-labelledby="assistant-title">
+        <h2 id="assistant-title" data-i18n="assistant"></h2>
+        <p class="muted" id="ai-off" data-i18n="aiOff" hidden></p>
+        <label id="question-field" hidden><span data-i18n="question"></span><input id="question" maxlength="500"></label>
+        <button type="button" id="ask-ai" data-i18n="askAi" hidden></button>
+        <p class="muted" id="ai-note" data-i18n="aiNote" hidden></p>
+        <p id="ai-text" role="status"></p>
+      </section>
+
       <section class="stats">
         <article><h2 data-i18n="sales">Mauzo</h2><output id="revenue"></output></article>
         <article><h2 data-i18n="profit">Faida</h2><output id="profit"></output><small id="coverage"></small></article>
@@ -113,6 +128,22 @@
         <h2 data-i18n="daily">Mauzo ya kila siku</h2>
         <div id="chart" class="chart"></div>
         <p class="muted" id="chart-note"></p>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="forecast"></h2>
+        <div id="forecast-chart" class="chart"></div>
+        <p class="muted" id="forecast-note"></p>
+      </section>
+
+      <section class="panel">
+        <h2 data-i18n="website"></h2>
+        <p id="traffic"></p>
+        <div class="grid">
+          <div><h2 data-i18n="topPages"></h2><div id="topPages"></div></div>
+          <div><h2 data-i18n="referrers"></h2><div id="referrers"></div></div>
+        </div>
+        <h2 data-i18n="viewed"></h2><div id="viewedProducts"></div>
       </section>
 
       <div class="grid">

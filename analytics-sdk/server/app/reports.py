@@ -11,6 +11,10 @@ def _utc(day: date, tz: ZoneInfo) -> str:
     return datetime.combine(day, time(), tz).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 def _money(cents) -> float | None:
     return None if pd.isna(cents) else round(float(cents) / 100, 2)
 

@@ -2,6 +2,8 @@
 
 `sdk/` Node/NestJS package installed on the client's server. `server/` receives data and produces reports.
 
+**Installing the SDK in your own system?** Read [sdk/README.md](sdk/README.md) ([Kiswahili](sdk/README.sw.md)).
+
 ## Run the server
     cd server
     python3 -m venv .venv && source .venv/bin/activate
@@ -31,6 +33,15 @@ Signed in, open "Pakia data". First row = column names; .xlsx (first sheet) or .
 
 Anyone can create an account on the sign-in page (set `ALLOW_SIGNUP=false` to close it) and get an API key on "Connect".
 Email addresses are not verified yet.
+
+## Visitors, forecast, insights
+- Website tracker: copy the snippet from "Connect". No cookies; IPs are not stored; query strings are dropped. Ask your lawyer whether a notice is still needed.
+- Forecast: needs 28 days of sales history.
+- AI analysis and questions (optional). Settings can go in a `.env` file (keep it out of git). Test with `python -m app.ai_check`. Pick one:
+  - Groq (has a free plan): `AI_MODEL=qwen/qwen3.8-27b` and `AI_API_KEY`. Other OpenAI-compatible services also work: set `AI_BASE_URL` too.
+  - Local Ollama, free, no key, data stays on your machine: `ollama pull qwen3.5:4b`, then `export OLLAMA_MODEL=qwen3.5:4b`.
+  - Ollama Cloud: also set `OLLAMA_URL=https://ollama.com` and `OLLAMA_API_KEY`. Check the current limits on ollama.com.
+  - Anthropic (paid): set `ANTHROPIC_API_KEY`.
 
 ## Deploy (Docker)
     DOMAIN=analytics.example.com docker compose up -d

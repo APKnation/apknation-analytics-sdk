@@ -1,0 +1,73 @@
+# Analytics SDK
+
+Uchambuzi wa mauzo na website kwa biashara yoyote: bidhaa zinazouzika na zisizouzika, faida na hasara
+kwa kila bidhaa, wageni, utabiri wa siku 14 na msaidizi wa AI (si lazima).
+
+[Read in English](README.md)
+
+## Chagua njia yako
+
+| Ulicho nacho | Tumia |
+|---|---|
+| Huna developer | [Excel / CSV](#excel--csv) |
+| REST API ya bidhaa na oda | [Usawazishaji wa moja kwa moja](#usawazishaji-wa-moja-kwa-moja) |
+| Code ya Node.js au NestJS | [recordSale](#nodejs-na-nestjs) |
+| Python (Django, Flask, FastAPI) | [Python](#python) |
+| PHP, Java, C#, Go n.k. | [HTTP API](README.md#http-api) |
+
+## Kabla ya kuanza
+1. Pata **anwani ya server** kutoka kwa mtoa huduma (hapa: `https://analytics.example.com`).
+2. Fungua akaunti, nenda **Unganisha**, nakili **API key** yako. Inaonyeshwa mara moja.
+3. Weka key kwenye server yako tu, kamwe si kwenye code ya browser au simu.
+
+## Excel / CSV
+Ingia, fungua **Pakia data**. Mstari wa kwanza ni majina ya columns; `.xlsx` au `.csv`, mwisho MB 5 / mistari 20,000.
+
+1. Pakia **bidhaa** (jina, bei, gharama ya kununua). Bila gharama hakuna faida.
+2. Pakia **mauzo** (tarehe, bidhaa, idadi, bei au jumla, namba ya risiti). Mstari mmoja ni bidhaa moja.
+3. Hakiki columns na mpangilio wa tarehe kabla ya kupakia.
+
+## Kusakinisha
+Unahitaji Node.js 18+. Mtoa huduma atakupa `analytics-sdk-0.1.0.tgz`.
+
+```bash
+npm install ./analytics-sdk-0.1.0.tgz
+```
+
+## Usawazishaji wa moja kwa moja
+```bash
+npx analytics-sdk init      # inatengeneza analytics.config.json
+export ANALYTICS_KEY=ak_... # au ndani ya .env (Node 20.12+)
+npx analytics-sdk check     # inapima key na majina ya fields; haitumi data yako
+npx analytics-sdk start     # iache ikiendelea kwa systemd, pm2 au Docker
+```
+Kwenye `analytics.config.json` weka `endpoint`, URL zako mbili, na majina ya fields zako kwenye `map`.
+Ukihitaji, tumia `dataPath` (orodha iko wapi), `pageParam` (kurasa), `sinceParam` (zilizobadilika tu)
+na `headers`. Siri ziandikwe kama `${JINA}`.
+
+## Node.js na NestJS
+Mifano iko kwenye [README ya Kiingereza](README.md#nodejs). Ita `recordSale` baada ya kuhifadhi mauzo.
+Haitoi error, kwa hiyo checkout haizuiliwi. Weka `queueFile` ili mauzo yasiyotumwa yasipotee.
+
+## Python
+Nakili `analytics_client.py` kwenye project yako; [mfano uko hapa](README.md#python).
+Mauzo yasiyotumwa hubaki kwenye `.analytics-queue.json`; yatume kwa `flush()`.
+
+## Wageni wa website
+Nakili snippet kutoka **Unganisha**. Haitumii cookies. Weka `data-product-id="A"` kwenye ukurasa wa bidhaa,
+na uite `analyticsTrack('add_to_cart', 'A')` mteja anapoongeza kwenye cart.
+
+## Sheria
+- Kutuma tena oda yenye `id` ileile kunaibadilisha. Kufuta: itume tena na `"status": "cancelled"`.
+- Oda zenye status cancelled, refunded, failed au pending hazihesabiwi. Refund ya sehemu haitumiki bado.
+- `discount` ni ya mstari mzima, si kwa kila kimoja.
+- Sarafu moja kwa akaunti. Rekodi unazofuta kwako hazigunduliwi.
+- Utabiri unahitaji historia ya angalau siku 28.
+
+## Matatizo
+| Ujumbe | Suluhisho |
+|---|---|
+| `HTTP 401` | API key si sahihi au haijakamilika |
+| `HTTP 422` | Field inakosekana au aina yake si sahihi |
+| `endpoint must use https` | `http` inaruhusiwa kwa `localhost` tu |
+| `response is not a list` | Weka `dataPath` |

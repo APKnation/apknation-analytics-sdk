@@ -51,6 +51,8 @@ TEXT = {
     "unreadable": ("The file cannot be read. Check that it is a real .xlsx or .csv.", "File haisomeki. Hakikisha ni .xlsx au .csv halisi."),
     "empty": ("No data below the column names", "File halina data chini ya majina ya columns"),
     "choose": ("Choose a column for: {0}", "Chagua column ya: {0}"),
+    "reused": ("Column \"{0}\" is selected more than once. Each field needs its own column.",
+               "Column \"{0}\" imechaguliwa zaidi ya mara moja. Kila sehemu inahitaji column yake."),
     "row": ("Row {0}: {1}", "Mstari {0}: {1}"),
     "missing": ("{0} is missing", "{0} haipo"),
     "nan": ('{0} is not a number: "{1}"', '{0} si namba: "{1}"'),
@@ -201,6 +203,9 @@ def run(con: sqlite3.Connection, tenant: int, kind: str, filename: str, data: by
     _lang.set(lang)
     header, rows = read_table(filename, data)
     columns = {f: header.index(c) for f, c in mapping.items() if f in FIELDS[kind] and c in header}
+    used = list(columns.values())
+    if repeated := next((i for i in used if used.count(i) > 1), None):
+        raise ImportFailed([say("reused", header[repeated])])
     required = {"sales": ["date", "product", "quantity"], "products": ["name"]}[kind]
     missing = [f for f in required if f not in columns]
     if kind == "sales" and "price" not in columns and "total" not in columns:

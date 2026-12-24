@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS order_items (
 CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, tenant_id INTEGER NOT NULL, password_hash TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, tenant_id INTEGER NOT NULL, created REAL NOT NULL, last_seen REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS sites (tenant_id INTEGER PRIMARY KEY, site_key TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS events (
+  tenant_id INTEGER NOT NULL, date TEXT NOT NULL, type TEXT NOT NULL, visitor TEXT NOT NULL,
+  path TEXT, referrer TEXT, product_id TEXT);
+CREATE INDEX IF NOT EXISTS ix_events_date ON events (tenant_id, date);
 CREATE INDEX IF NOT EXISTS ix_orders_date ON orders (tenant_id, date);
 CREATE INDEX IF NOT EXISTS ix_items_order ON order_items (tenant_id, order_id);
 """
