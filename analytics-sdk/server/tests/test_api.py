@@ -283,6 +283,27 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(r["weekdays"][0]["revenue"], 95.0)
         self.assertEqual(r["hours"][9]["orders"], 2)
 
+    def test_key_by_email(self):
+        sent = []
+        ok = [False]
+        env = {"EMAIL_HOST": "h", "EMAIL_HOST_USER": "u@x.com", "EMAIL_HOST_PASSWORD": "p"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(
+                mail, "send", lambda to, kind, token, lang="en": sent.append((kind, token)) or ok[0]):
+            insights._hits.clear()
+            body = {"business": "Duka", "email": "key@x.com"}
+            self.assertEqual(self.client.post("/v1/keys/request", json=body).status_code, 503)
+            ok[0] = True  # the failed attempt must not have taken the address
+            self.assertEqual(self.client.post("/v1/keys/request", json=body).status_code, 202)
+            kind, key = sent[-1]
+            self.assertEqual(kind, "key")
+            headers = {"Authorization": f"Bearer {key}"}
+            self.assertEqual(self.client.post("/v1/ingest", json={}, headers=headers).status_code, 200)
+            self.assertEqual(self.client.post("/v1/keys/request", json=body).status_code, 202)
+            self.assertEqual(sent[-1], ("have_account", ""))
+            self.assertEqual(self.client.post("/v1/ingest", json={}, headers=headers).status_code, 200)
+            with mock.patch.dict(os.environ, {"ALLOW_SIGNUP": "false"}):
+                self.assertEqual(self.client.post("/v1/keys/request", json=body).status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

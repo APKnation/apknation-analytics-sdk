@@ -99,6 +99,11 @@ days and hours), `visitors`, `insights`, `forecast`. Call it on your server only
 
 While the server cannot be reached, up to 10,000 unsent sales are kept (`maxQueue`) and sent in batches later.
 
+## Get an API key
+`npx apknation-analytics-sdk init` asks for the server address, your email and business name, then emails
+your key. Run `npx apknation-analytics-sdk key` to ask again. An email that already has an account gets no
+new key: create one in the dashboard under **Connect**.
+
 ## Python
 Copy `analytics_client.py` (from your provider) into your project. No other packages are needed.
 

@@ -72,7 +72,7 @@ def rotate_key(tenant: int) -> str:
 
 
 def main(args: list[str]) -> None:
-    usage = 'usage: python -m app.db "Client name"   |   python -m app.db user EMAIL   |   python -m app.db paid EMAIL MONTHS'
+    usage = 'usage: python -m app.db "Client name"   |   python -m app.db user EMAIL   |   python -m app.db paid EMAIL MONTHS   |   python -m app.db invite "Business" EMAIL'
     if len(args) == 1:
         print(create_tenant(args[0]))
     elif len(args) == 2 and args[0] == "user":
@@ -84,6 +84,18 @@ def main(args: list[str]) -> None:
         except ValueError as error:
             sys.exit(str(error))
         print("User saved. Sign in at the server address, e.g. http://localhost:8000")
+    elif len(args) == 3 and args[0] == "invite":
+        from fastapi import HTTPException
+
+        from . import auth, mail
+
+        if not mail.enabled():
+            sys.exit("Email is not configured: set EMAIL_HOST, EMAIL_HOST_USER and EMAIL_HOST_PASSWORD in .env")
+        try:
+            auth.email_key(args[1], args[2])
+        except HTTPException as error:
+            sys.exit(str(error.detail))
+        print(f"Email sent to {args[2]}")
     elif len(args) == 3 and args[0] == "paid":
         from . import billing
 

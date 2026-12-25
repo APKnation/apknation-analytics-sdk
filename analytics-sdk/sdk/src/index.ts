@@ -85,6 +85,27 @@ const number = (value: unknown, field: string): number => {
 const optionalNumber = (value: unknown, field: string): number | undefined =>
   value === undefined || value === null || value === '' ? undefined : number(value, field);
 
+function serverUrl(path: string, endpoint: string): URL {
+  const url = new URL(path, endpoint);
+  if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
+    throw new Error('apknation-analytics-sdk: endpoint must use https');
+  }
+  return url;
+}
+
+/** Asks the server to email a new API key. The key is never returned here. */
+export async function requestKey(endpoint: string, business: string, email: string, lang: 'en' | 'sw' = 'en'): Promise<void> {
+  const res = await fetch(serverUrl('/v1/keys/request', endpoint), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ business, email, lang }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (res.ok) return;
+  const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+  throw new Error(typeof body?.detail === 'string' ? body.detail : `key request failed: HTTP ${res.status}`);
+}
+
 export class Analytics {
   private timer?: NodeJS.Timeout;
   private running?: Promise<SyncResult>;
@@ -96,10 +117,7 @@ export class Analytics {
 
   constructor(private readonly config: AnalyticsConfig) {
     if (!config.apiKey) throw new Error('apknation-analytics-sdk: apiKey is required');
-    const url = new URL(config.endpoint);
-    if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
-      throw new Error('apknation-analytics-sdk: endpoint must use https');
-    }
+    serverUrl('/', config.endpoint);
     this.log = config.logger ?? ((m) => console.log(`[apknation-analytics-sdk] ${m}`));
   }
 

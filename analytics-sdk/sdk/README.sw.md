@@ -60,6 +60,11 @@ pamoja, siku na saa bora), `visitors`, `insights`, `forecast`. Iite kwenye serve
 
 Server isipopatikana, mauzo hadi 10,000 yanahifadhiwa (`maxQueue`) na kutumwa kwa mafungu baadaye.
 
+## Kupata API key
+`npx apknation-analytics-sdk init` inauliza anwani ya server, email yako na jina la biashara, kisha key
+inatumwa kwa email yako. Endesha `npx apknation-analytics-sdk key` kuomba tena. Email yenye akaunti tayari
+haipewi key mpya: itengeneze kwenye dashboard, sehemu ya **Unganisha**.
+
 ## Python
 Nakili `analytics_client.py` kwenye project yako; [mfano uko hapa](README.md#python).
 Mauzo yasiyotumwa hubaki kwenye `.analytics-queue.json`; yatume kwa `flush()`.

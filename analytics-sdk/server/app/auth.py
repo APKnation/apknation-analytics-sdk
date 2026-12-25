@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import time
 
@@ -125,6 +126,34 @@ def register(business: str, email: str, password: str, ip: str, lang: str = "en"
         return False
     send_link(email, "verify", lang)
     return True
+
+
+def email_key(business: str, email: str, lang: str = "en") -> None:
+    """Creates an account and emails its API key, so only the owner of the address can receive it.
+    An existing account is never given a new key here: that would break the key already in use."""
+    email, business = email.strip().lower(), business.strip()
+    if not re.fullmatch(r"[^@\s|<>,;]+@[^@\s|<>,;]+\.[^@\s|<>,;]+", email) or len(business) < 2:
+        raise HTTPException(422, "Enter a business name and a valid email")
+    insights.limit(f"mail|{email}|key", 3, 3600)
+    with db.connect() as con:
+        con.execute("BEGIN IMMEDIATE")
+        exists = con.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone()
+        if not exists:
+            key = "ak_" + secrets.token_urlsafe(32)
+            tenant = con.execute("INSERT INTO tenants (name, key_hash) VALUES (?, ?)", (business, db.hash_key(key))).lastrowid
+            # A password nobody knows: the owner sets one with "Forgot password?".
+            con.execute("INSERT INTO users VALUES (?, ?, ?)",
+                        (email, tenant, _hash(secrets.token_urlsafe(32), secrets.token_bytes(16))))
+    if exists:
+        sent = mail.send(email, "have_account", "", lang)
+    else:
+        sent = mail.send(email, "key", key, lang)
+        if not sent:  # nobody received the key, so the account must not take the address
+            with db.connect() as con:
+                con.execute("DELETE FROM users WHERE email = ? AND tenant_id = ?", (email, tenant))
+                con.execute("DELETE FROM tenants WHERE id = ?", (tenant,))
+    if not sent:
+        raise HTTPException(503, "The email could not be sent. Try again later.")
 
 
 def login(email: str, password: str, ip: str, lang: str = "en") -> str:

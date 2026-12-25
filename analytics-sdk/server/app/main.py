@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -153,6 +154,23 @@ class Link(BaseModel):
 
 class Reset(Link):
     password: str = Field(max_length=200)
+
+
+class KeyRequest(BaseModel):
+    business: str = Field(min_length=2, max_length=100)
+    email: str = Field(max_length=200)
+    lang: Literal["en", "sw"] = "en"
+
+
+@app.post("/v1/keys/request", status_code=202)
+def request_key(body: KeyRequest, request: Request) -> None:
+    """Used by `apknation-analytics-sdk init`. The key only ever travels to the email address."""
+    if os.environ.get("ALLOW_SIGNUP", "true").lower() != "true":
+        raise HTTPException(403, "Sign-up is closed")
+    if not mail.enabled():
+        raise HTTPException(503, "Email is not configured on this server")
+    insights.limit(f"key|{request.client.host if request.client else ''}", 5, 3600)
+    auth.email_key(body.business, body.email, body.lang)
 
 
 @app.post("/v1/auth/forgot", status_code=202)

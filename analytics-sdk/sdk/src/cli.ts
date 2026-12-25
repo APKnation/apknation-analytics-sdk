@@ -2,11 +2,13 @@
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { Analytics, type AnalyticsConfig } from './index';
+import { createInterface } from 'node:readline/promises';
+import { Analytics, requestKey, type AnalyticsConfig } from './index';
 
 const USAGE = `Usage: apknation-analytics-sdk <command> [config file]
 
-  init    create analytics.config.json
+  init    create analytics.config.json and get your API key by email
+  key     email me an API key (uses the endpoint in the config file)
   check   test the API key and field mapping (sends none of your data)
   sync    send data once
   start   keep syncing every few minutes`;
@@ -44,18 +46,48 @@ function expand(value: unknown): unknown {
   return value;
 }
 
+/** Skipped when there is no terminal (CI, scripts) or the user presses Enter. */
+async function askForKey(server: string): Promise<void> {
+  if (!process.stdin.isTTY) return;
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const email = (await terminal.question('Your email, to receive the API key (Enter to skip): ')).trim();
+    if (!email) return;
+    const business = (await terminal.question('Business name: ')).trim();
+    await requestKey(server, business, email);
+    console.log(`Check ${email} for your API key, then set it: export ANALYTICS_KEY=...`);
+  } finally {
+    terminal.close();
+  }
+}
+
 async function main(): Promise<void> {
   const [command, file = 'analytics.config.json'] = process.argv.slice(2);
-  if (!['init', 'check', 'sync', 'start'].includes(command ?? '')) {
+  if (!['init', 'key', 'check', 'sync', 'start'].includes(command ?? '')) {
     console.log(USAGE);
     process.exitCode = command ? 1 : 0;
     return;
   }
   const path = resolve(file);
   if (command === 'init') {
+    if (existsSync(path)) throw Object.assign(new Error('exists'), { code: 'EEXIST' });
+    let endpoint = TEMPLATE.endpoint;
+    if (process.stdin.isTTY) {
+      const terminal = createInterface({ input: process.stdin, output: process.stdout });
+      endpoint = (await terminal.question(`Analytics server address [${endpoint}]: `)).trim() || endpoint;
+      terminal.close();
+    }
     // "wx" refuses to overwrite an existing config.
-    await writeFile(path, JSON.stringify(TEMPLATE, null, 2) + '\n', { flag: 'wx' });
+    await writeFile(path, JSON.stringify({ ...TEMPLATE, endpoint }, null, 2) + '\n', { flag: 'wx' });
     console.log(`Created ${file}. Edit the URLs and field names, set ANALYTICS_KEY, then run: apknation-analytics-sdk check`);
+    // The config exists either way; a failed key request can be repeated with "key".
+    await askForKey(endpoint).catch((e: Error) => console.log(`No key was sent: ${e.message}. Try again: apknation-analytics-sdk key`));
+    return;
+  }
+  if (command === 'key') {
+    const { endpoint } = JSON.parse(await readFile(path, 'utf8')) as { endpoint: string };
+    if (!process.stdin.isTTY) throw new Error('run "key" in a terminal');
+    await askForKey(endpoint);
     return;
   }
   // Node 20.12+ reads .env itself; older versions use the variables already set.

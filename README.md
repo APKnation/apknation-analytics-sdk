@@ -31,7 +31,8 @@ npx apknation-analytics-sdk init
 | Command | What it does |
 |---|---|
 | `npm install ./apknation-analytics-sdk-0.1.0.tgz` | Adds the SDK to your project |
-| `npx apknation-analytics-sdk init` | Creates `analytics.config.json`, the settings file you fill in once |
+| `npx apknation-analytics-sdk init` | Creates `analytics.config.json` and emails you your API key |
+| `npx apknation-analytics-sdk key` | Asks for the key again, if `init` could not send it |
 
 ## Connect your website or app
 The SDK reads your products and orders from your own API. You only tell it where they are and what your
