@@ -1,6 +1,22 @@
 {
   "name": "apknation-analytics-sdk",
   "version": "0.1.0",
+  "description": "Sales, profit, product and visitor analytics for your website or app: a sync engine with an offline queue, a CLI and a NestJS module.",
+  "keywords": [
+    "analytics",
+    "sales",
+    "profit",
+    "ecommerce",
+    "pos",
+    "inventory",
+    "nestjs",
+    "dashboard"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/APKnation/apknation-analytics-sdk.git",
+    "directory": "analytics-sdk/sdk"
+  },
   "author": "APKnation",
   "type": "commonjs",
   "main": "dist/index.js",
@@ -16,7 +32,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.sw.md"
   ],
   "engines": {
     "node": ">=18"
