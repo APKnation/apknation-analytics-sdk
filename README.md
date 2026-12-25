@@ -12,12 +12,26 @@ Connect your website or app and see what your business is really doing.
 - Find your best days and hours
 - No need to build reports yourself
 
-## Get it
-1. Create your account on the analytics website we give you.
-2. Open **Connect** and copy your **API key**. Keep it on your server only.
-3. Get the package file, `apknation-analytics-sdk-0.1.0.tgz`.
+## Choose your way
 
-No developer? Skip installation: open **Upload data** and upload your Excel or CSV file.
+| You are | What you do | Commands needed |
+|---|---|---|
+| A business owner | Use it in your browser | None |
+| A developer | Install the SDK in your backend | Yes, see below |
+
+### Business owner: no installation
+1. Open the website address we give you.
+2. Create your account. If we ask you to confirm your email, open the link we send you.
+3. Choose **Upload data**, pick your Excel or CSV file, check the columns and import.
+4. Open **Reports**.
+
+Want it to update by itself? Give this page to the person who built your website or system.
+
+### Developer: get it
+1. Get the package file, `apknation-analytics-sdk-0.1.0.tgz`, and our server address.
+2. Install it (below). `init` asks for your email and sends your **API key** to it. Keep the key on your
+   server only.
+3. To see your reports, open the server address, choose **Forgot password?** and set your password.
 
 ## Install
 You need Node.js 18 or newer. Run these **inside your own website or app project**, with the package file
